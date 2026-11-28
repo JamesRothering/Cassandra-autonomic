@@ -20,7 +20,7 @@
 
 # User stories
 
-- **Status:** proposed, 2026-11-28. Stories 1–3 written in full for the owner to accept; 4–10 are headlines, to be written when their turn comes.
+- **Status:** proposed, 2026-11-28. Stories 1–3 written in full for the owner to accept; 4–10 are headlines, to be written when their turn comes; 11–16 (the Rust memtable's missing data model and an optional Rust build, owner 2026-11-28) are written short, to be expanded when their turn comes.
 - **Source:** the premises review [`docs/architecture/premises.md`](../architecture/premises.md) and the owner's rulings in it (R-1 rolling in-place upgrade from 5.0.x then 6.0; R-14 Java driver first; R-20 Accord at the core).
 - **How they are worked:** a few at a time. Each story closes like a deliverable (standing prompt, section 6): its acceptance criteria are met with evidence, it has an independent review, and the owner approves it.
 
@@ -40,6 +40,12 @@ Each story names who it serves, what they get and why, its acceptance criteria, 
 | 8 | Prevention first, and catalogue revision 3 | PRE-2 | the rulings |
 | 9 | The autonomic layer as supervisor | PRE-17, PRE-18 | 2 |
 | 10 | Settings, and the later engine work | PRE-10, PRE-8, PRE-11, PRE-12 | 2, 4 |
+| 11 | Rust memtable: static columns | PRE-3, PRE-19 | spike 2 |
+| 12 | Rust memtable: non-frozen collections and UDTs | PRE-3, PRE-19 | spike 2 |
+| 13 | Rust memtable: range deletes | PRE-3, PRE-19 | spike 2 |
+| 14 | Rust memtable: counters | PRE-3, PRE-19 | 12 (cell paths) |
+| 15 | Rust memtable: secondary indexes and SAI | PRE-3, PRE-19 | spike 2; the node-level measurement |
+| 16 | Rust is optional in the build | PRE-4 | spike 2 |
 
 Accord (PRE-20) and SAI with vector search are part of stories 1, 2 and 4, not stories of their own.
 
@@ -177,3 +183,83 @@ About 60–110 units: design and Lean model (opus), prototype and sensors (sonne
 8. **Prevention first, and catalogue revision 3.** The order of preference as a rule in the standing prompt; the **prevent** disposition; the FM-DRV family, cleanup-cascade rows and Accord rows; rows removed by the Rust engine; the 52 decisions re-derived.
 9. **The autonomic layer as supervisor.** Local controllers inside each component; the layer correlates, governs and decides what needs a human; correlator, governor, verify-and-roll-back and audit trail carried over from sprint 1; cluster-scoped decisions through the metadata service.
 10. **Settings, and the later engine work.** All 498 settings classified as semantic, derived or obsolete; then continuous repair, splittable ranges for hot spots, tiered storage for fast elasticity.
+
+---
+
+## Stories 11–16: the Rust memtable's full data model, and an optional Rust build
+
+Added by the owner, 2026-11-28, after spike 2 (`docs/spike/rust-memtable-arena.md` on `spike/rust-memtable-arena`).
+Spike 2's `RustBackedMemtable` refuses, at `CREATE`/`ALTER`/`CREATE INDEX` and before the commit log, every table and
+write it cannot hold (section B.2 there). Each story below removes one refusal.
+
+**Common acceptance criteria for 11–15** (each story adds its own):
+
+- The refusal for the feature is removed from `validateTable`/`validateUpdate` and from the backstop in `put`.
+- The twin-table CQL test (`RustBackedMemtableTest`) covers the feature, including its random-operations case with
+  the feature in the statement mix, and compares every result with the default memtable, before and after flush and
+  after commit-log replay; also under `offheap_objects`, with the debug library and under AddressSanitizer.
+- The Rust differential test against `SkipListMemtable` and `TrieMemtable` covers the feature; a property test in
+  Rust covers its merge rules, with seeded mutants killed.
+- The core stays `#![forbid(unsafe_code)]`; Miri and clippy pedantic clean.
+- Memory accounting stays exact, and the overwrite-waste table of spike 2 (A.3) is remeasured with the feature.
+- Independent review; owner approval.
+
+Sizes are **assumptions** in the units of `docs/NEXT-STEPS.md`, by comparison with spike 2 (none is measured).
+
+### Story 11. Static columns
+
+**As** a user of tables with static columns, **I want** them on the Rust memtable, **so that** a table is not
+refused for using a common CQL feature. **What it takes:** one static row per partition, stored with the partition,
+merged with the rules of regular rows; returned first by reads and written first by flush. **Its own criteria:**
+static-only writes, static plus regular in one batch, partition deletion over a static row, `SELECT DISTINCT` with
+statics. **Size:** about 5–10 units.
+
+### Story 12. Non-frozen collections and UDTs (complex cells)
+
+**As** a user of `list`, `set`, `map` and non-frozen UDT columns, **I want** them on the Rust memtable, **so that**
+element-level updates work as on Cassandra. **What it takes:** a column holds many cells keyed by a cell path, plus a
+complex deletion (the tombstone that "replace the whole collection" writes); the merge works per element, and the
+complex deletion shadows older elements. **Its own criteria:** appends, prepends, element deletes, map puts, whole
+replacement, list index updates where the default memtable supports them, element TTLs; reads with column and
+element selections. **Size:** about 10–20 units.
+
+### Story 13. Range deletes (range tombstones)
+
+**As** a user who deletes ranges of rows (`DELETE ... WHERE pk = ? AND ck > ?`), **I want** them on the Rust
+memtable, **so that** the largest refused write is accepted. **What it takes:** range tombstone markers stored per
+partition; reads apply them to rows and return them where Cassandra does (forward and reversed, slices that cut a
+range, paging that stops inside one); flush writes them in clustering order with the rows; replay. `TrieMemtable`
+already implements this and is the reference. **Its own criteria:** overlapping and nested ranges at different
+timestamps, a range over rows written later, open-ended ranges, reversed and paged reads through a range, the
+random-operations case with range deletes in the mix. A candidate for a Lean model (story 5). **Size:** about
+25–45 units.
+
+### Story 14. Counters
+
+**As** a user of counter tables, **I want** them on the Rust memtable, **so that** no table type is excluded.
+**What it takes:** a counter cell holds a context (one shard per node, with a clock and a count); contexts merge by
+Cassandra's rules (`CounterContext`). The merge is reimplemented in Rust and checked against the Java one byte for
+byte on random contexts; the counter write path's lock and read-before-write stay in Java. **Its own criteria:**
+the Rust merge equals `CounterContext.merge` on random contexts (local, remote and global shards, clock ties);
+counter updates from several coordinators; replay. **Size:** about 20–35 units.
+
+### Story 15. Secondary indexes and SAI
+
+**As** a user of secondary indexes or SAI (including vector search), **I want** indexed tables on the Rust memtable,
+**so that** using an index does not rule out the Rust memtable. **What it takes:** every write tells the indexes what
+the row was before and after the merge (Cassandra's index update transaction), so Rust must return that to Java on
+each write, which is extra traffic across JNI; SAI's own in-memory index is fed the same way. **Its own criteria:**
+index queries on the Rust table return what they return on the twin, including after overwrites, deletes and flush;
+legacy 2i and SAI; the write cost of the before/after return measured against an unindexed table. **Depends on** the
+node-level measurement (spike 2, "For the owner" 3a), because its cost is a JNI-traffic cost. **Size:** about
+15–30 units.
+
+### Story 16. Rust is optional in the build
+
+**As** a developer of the fork, **I want** the fork to build and test without a Rust toolchain, **so that** Java
+work does not require `cargo`, and the Rust memtable is an added option. **What it takes:** an Ant property turns
+the native build on; without it the Java build and tests pass, the Rust tests are skipped with a visible message, and
+a table naming the Rust memtable is refused at `CREATE`/`ALTER` because the library is missing (as today). **Its own
+criteria:** a clean checkout builds and passes checkstyle and the memtable tests without `cargo` on the path; with
+the property, the native library is built and the Rust tests run. **Size:** about 3–6 units.
+
