@@ -30,8 +30,8 @@ import com.google.common.collect.ImmutableMap;
 
 import org.junit.Test;
 
-import org.apache.cassandra.autonomic.AutonomicConfig;
 import org.apache.cassandra.autonomic.AutonomicService;
+import org.apache.cassandra.autonomic.config.AutonomicConfig;
 import org.apache.cassandra.autonomic.coord.Claim;
 import org.apache.cassandra.autonomic.coord.ClusterCoordinator;
 import org.apache.cassandra.autonomic.coord.ClusterLedger;
@@ -42,7 +42,7 @@ import org.apache.cassandra.autonomic.execute.ActionContext;
 import org.apache.cassandra.autonomic.execute.ClusterActuator;
 import org.apache.cassandra.autonomic.execute.StepResult;
 import org.apache.cassandra.autonomic.knowledge.KnowledgeView;
-import org.apache.cassandra.autonomic.plan.Action;
+import org.apache.cassandra.autonomic.model.Action;
 import org.apache.cassandra.config.DatabaseDescriptor;
 import org.apache.cassandra.config.DurationSpec;
 import org.apache.cassandra.distributed.Cluster;

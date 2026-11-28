@@ -25,7 +25,7 @@ import java.util.UUID;
 import org.junit.Test;
 
 import org.apache.cassandra.autonomic.AutonomicService;
-import org.apache.cassandra.autonomic.monitor.Subject;
+import org.apache.cassandra.autonomic.model.Subject;
 import org.apache.cassandra.distributed.Cluster;
 import org.apache.cassandra.distributed.api.ConsistencyLevel;
 import org.apache.cassandra.distributed.api.IInvokableInstance;
