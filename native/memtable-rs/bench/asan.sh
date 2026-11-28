@@ -18,7 +18,7 @@
 
 # AddressSanitizer run of the JNI layer inside a real JVM: builds the library with -Zsanitizer=address (nightly,
 # std rebuilt with the sanitizer), preloads GCC's ASan runtime into the JVM (a cdylib does not carry the runtime),
-# then runs NativeMemtableFuzzTest directly and RustMemtableDifferentialTest through ant.
+# then runs NativeMemtableFuzzTest directly and RustMemtableDifferentialTest and RustBackedMemtableTest through ant.
 # JVM-friendly options: the JVM uses SIGSEGV internally (handle_segv=0), and leak checking is meaningless in a JVM.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -32,4 +32,6 @@ cp="build/apache-cassandra-7.0-SNAPSHOT.jar:build/test/classes:test/conf:build/l
 "${JAVA_HOME:-$HOME/.local/opt/jdk-17}/bin/java" -Xcheck:jni -Drust_memtable.fuzz_iterations="${FUZZ_ITERATIONS:-200000}" \
   -Dcassandra.rust_memtable.library="$lib" -cp "$cp" org.junit.runner.JUnitCore org.apache.cassandra.db.memtable.rust.NativeMemtableFuzzTest
 ANT_ARGS=-Dno-build-accord=true ant testsome -Dtest.name=org.apache.cassandra.db.memtable.rust.RustMemtableDifferentialTest \
+  "-Dtest.jvm.args=-Dcassandra.rust_memtable.library=$lib"
+ANT_ARGS=-Dno-build-accord=true ant testsome -Dtest.name=org.apache.cassandra.db.memtable.rust.RustBackedMemtableTest \
   "-Dtest.jvm.args=-Dcassandra.rust_memtable.library=$lib"

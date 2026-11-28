@@ -60,10 +60,15 @@ public class MemtableQuickTest extends CQLTester
     @Parameterized.Parameters(name = "{0}")
     public static List<Object> parameters()
     {
-        return ImmutableList.of("skiplist",
-                                "skiplist_sharded",
-                                "skiplist_sharded_locking",
-                                "trie");
+        ImmutableList.Builder<Object> configurations = ImmutableList.builder();
+        configurations.add("skiplist",
+                           "skiplist_sharded",
+                           "skiplist_sharded_locking",
+                           "trie");
+        // The Rust memtable spike (test_rust in test/conf/cassandra.yaml) needs its native library.
+        if (System.getProperty("cassandra.rust_memtable.library") != null) // checkstyle: suppress nearby 'blockSystemPropertyUsage'
+            configurations.add("test_rust");
+        return configurations.build();
     }
 
     @BeforeClass

@@ -35,6 +35,9 @@ use crate::region::{Full, NIL, Pool};
 /// Minimum degree: every node but the root holds `T - 1 ..= 2T - 1` items.
 const T: usize = 8;
 const MAX_ITEMS: usize = 2 * T - 1;
+/// `T - 1` as a node length: the length of both halves of a split node.
+const HALF_LEN: u8 = 7;
+const _: () = assert!(HALF_LEN as usize == T - 1);
 
 /// 128 bytes: a length, a leaf flag, 15 items and 16 children.
 #[derive(Clone, Copy, Debug)]
@@ -215,18 +218,12 @@ fn split_child(nodes: &mut Pool<Node>, x: u32, i: usize) -> Result<(), Full> {
     if !y.leaf {
         z.children[..T].copy_from_slice(&y.children[T..=MAX_ITEMS]);
     }
-    #[allow(clippy::cast_possible_truncation)] // T - 1 = 7
-    {
-        z.len = (T - 1) as u8;
-    }
+    z.len = HALF_LEN;
     let z_index = nodes.push(z)?;
 
     let median = y.items[T - 1];
     let y_node = nodes.get_mut(y_index);
-    #[allow(clippy::cast_possible_truncation)] // T - 1 = 7
-    {
-        y_node.len = (T - 1) as u8;
-    }
+    y_node.len = HALF_LEN;
     // Clear the moved slots so a stale id can never be read as live.
     y_node.items[T - 1..].fill(NIL);
     if !y_node.leaf {
