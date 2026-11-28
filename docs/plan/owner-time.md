@@ -45,5 +45,6 @@ Started 2026-11-28 at the owner's request, so that sprint 2's assessment counts 
 | Sat 11-28 | 00:04 | 00:27 | 23 | design | token use; why the layer never acts (actuators off), degraded_peer blind at 3 nodes; Rust spike: memtable vs sstable reader, JNI boundary risk; approved the overnight memtable spike | logged on arrival and departure ("I'm off to bed now") [08:04-08:27 UTC 11-28] |
 | Sat 11-28 | 03:40 | 03:43 | 3 | review | spike result summary; chose next work: spike 2 (memtable memory regions) then the pluggable memtable, and the sieve cleanup | logged on arrival and departure ("I'm back to bed") [11:40-11:43 UTC 11-28] |
 | Sat 11-28 | 07:52 | 07:57 | 5 | review | report read; asked why the gauntlet verdicts are not trustworthy; peer detection needs more nodes (EC2) | logged on arrival and departure ("going back for bed") [15:52-15:57 UTC 11-28] |
+| Sat 11-28 | ? | ? | ? | review | owner came by during the usage-limit stop (asked to price EC2, why the spikes stopped, the decisions); left "until the reset at 11:00"; times not seen by me | owner to give the minutes |
 
 **Sprint 2 so far (counted):** about 2 h 31 min (16 min review, 135 min design).
