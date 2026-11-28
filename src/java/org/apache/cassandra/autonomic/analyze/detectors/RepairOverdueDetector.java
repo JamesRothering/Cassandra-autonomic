@@ -34,11 +34,11 @@ import java.util.function.LongSupplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import org.apache.cassandra.autonomic.analyze.Severity;
 import org.apache.cassandra.autonomic.analyze.ThresholdDetector;
 import org.apache.cassandra.autonomic.knowledge.KnowledgeView;
-import org.apache.cassandra.autonomic.monitor.SignalId;
-import org.apache.cassandra.autonomic.monitor.Subject;
+import org.apache.cassandra.autonomic.model.Severity;
+import org.apache.cassandra.autonomic.model.SignalId;
+import org.apache.cassandra.autonomic.model.Subject;
 import org.apache.cassandra.concurrent.ScheduledExecutors;
 import org.apache.cassandra.repair.autorepair.AutoRepairConfig.RepairType;
 import org.apache.cassandra.repair.autorepair.AutoRepairUtils;
@@ -346,8 +346,12 @@ public class RepairOverdueDetector extends ThresholdDetector
     @Override
     protected String summary(Subject subject, double value)
     {
-        return String.format(Locale.ROOT, "Host %s last finished a %s repair %.1f repair intervals ago%s", subject.detail, type, value,
-                             current.enabled ? "" : "; auto-repair is disabled");
+        Long finished = current.lastFinish.get(UUID.fromString(subject.detail));
+        String disabled = current.enabled ? "" : "; auto-repair is disabled";
+        // a host with no finished repair has a finish time of 0, which would read as decades of intervals
+        if (finished == null || finished == 0)
+            return String.format(Locale.ROOT, "Host %s has never finished a %s repair%s", subject.detail, type, disabled);
+        return String.format(Locale.ROOT, "Host %s last finished a %s repair %.1f repair intervals ago%s", subject.detail, type, value, disabled);
     }
 
     @Override
