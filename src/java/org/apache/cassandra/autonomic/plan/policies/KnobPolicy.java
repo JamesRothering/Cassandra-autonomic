@@ -24,16 +24,16 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 
-import org.apache.cassandra.autonomic.analyze.Diagnosis;
 import org.apache.cassandra.autonomic.execute.Actuator;
 import org.apache.cassandra.autonomic.execute.actuators.KnobActuator;
 import org.apache.cassandra.autonomic.knowledge.KnowledgeView;
-import org.apache.cassandra.autonomic.monitor.SignalId;
-import org.apache.cassandra.autonomic.monitor.Subject;
+import org.apache.cassandra.autonomic.model.Diagnosis;
+import org.apache.cassandra.autonomic.model.SignalId;
+import org.apache.cassandra.autonomic.model.Subject;
+import org.apache.cassandra.autonomic.model.VerifySpec;
 import org.apache.cassandra.autonomic.monitor.sensors.Signals;
 import org.apache.cassandra.autonomic.plan.Plan;
 import org.apache.cassandra.autonomic.plan.Policy;
-import org.apache.cassandra.autonomic.plan.VerifySpec;
 
 /**
  * A policy that answers a diagnosis with one step of the first knob in an ordered list that can still move: it is

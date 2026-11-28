@@ -20,9 +20,9 @@ package org.apache.cassandra.autonomic.plan;
 import java.util.Optional;
 import java.util.Set;
 
-import org.apache.cassandra.autonomic.analyze.Diagnosis;
 import org.apache.cassandra.autonomic.knowledge.KnowledgeView;
-import org.apache.cassandra.autonomic.monitor.SignalId;
+import org.apache.cassandra.autonomic.model.Diagnosis;
+import org.apache.cassandra.autonomic.model.SignalId;
 
 /** Plan. Pure function. Returns empty if no action is appropriate. */
 public interface Policy

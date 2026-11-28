@@ -20,7 +20,6 @@ package org.apache.cassandra.autonomic.plan.policies;
 import java.util.Set;
 import java.util.function.Function;
 
-import org.apache.cassandra.autonomic.analyze.Diagnosis;
 import org.apache.cassandra.autonomic.execute.Actuator;
 import org.apache.cassandra.autonomic.execute.actuators.AdvertisedSeverityActuator;
 import org.apache.cassandra.autonomic.execute.actuators.CompactionThroughputActuator;
@@ -28,9 +27,10 @@ import org.apache.cassandra.autonomic.execute.actuators.HintThrottleActuator;
 import org.apache.cassandra.autonomic.execute.actuators.KnobActuator.Direction;
 import org.apache.cassandra.autonomic.execute.actuators.StreamThroughputActuator;
 import org.apache.cassandra.autonomic.knowledge.KnowledgeView;
-import org.apache.cassandra.autonomic.monitor.SignalId;
+import org.apache.cassandra.autonomic.model.Diagnosis;
+import org.apache.cassandra.autonomic.model.SignalId;
+import org.apache.cassandra.autonomic.model.VerifySpec;
 import org.apache.cassandra.autonomic.monitor.sensors.Signals;
-import org.apache.cassandra.autonomic.plan.VerifySpec;
 
 /**
  * {@code degraded_self}: first yield background work (compaction, streaming, hints, in that order), then raise the

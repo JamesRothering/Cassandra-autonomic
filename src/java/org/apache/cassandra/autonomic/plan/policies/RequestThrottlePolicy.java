@@ -22,8 +22,6 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 
-import org.apache.cassandra.autonomic.analyze.Diagnosis;
-import org.apache.cassandra.autonomic.analyze.Severity;
 import org.apache.cassandra.autonomic.analyze.detectors.BaselineDriftDetector;
 import org.apache.cassandra.autonomic.analyze.detectors.LatencySloBreachDetector;
 import org.apache.cassandra.autonomic.execute.Actuator;
@@ -31,12 +29,14 @@ import org.apache.cassandra.autonomic.execute.actuators.KnobActuator;
 import org.apache.cassandra.autonomic.execute.actuators.RequestThrottleActuator;
 import org.apache.cassandra.autonomic.knowledge.KnowledgeView;
 import org.apache.cassandra.autonomic.knowledge.Series;
-import org.apache.cassandra.autonomic.monitor.SignalId;
-import org.apache.cassandra.autonomic.monitor.Subject;
+import org.apache.cassandra.autonomic.model.Diagnosis;
+import org.apache.cassandra.autonomic.model.Severity;
+import org.apache.cassandra.autonomic.model.SignalId;
+import org.apache.cassandra.autonomic.model.Subject;
+import org.apache.cassandra.autonomic.model.VerifySpec;
 import org.apache.cassandra.autonomic.monitor.sensors.Signals;
 import org.apache.cassandra.autonomic.plan.Plan;
 import org.apache.cassandra.autonomic.plan.Policy;
-import org.apache.cassandra.autonomic.plan.VerifySpec;
 
 /**
  * Adaptive throttling of the native transport (overview 8.1), AIMD over {@link RequestThrottleActuator}.

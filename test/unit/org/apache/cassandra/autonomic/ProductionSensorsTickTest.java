@@ -22,7 +22,8 @@ import java.util.concurrent.atomic.AtomicLong;
 import org.junit.After;
 import org.junit.Test;
 
-import org.apache.cassandra.autonomic.monitor.Subject;
+import org.apache.cassandra.autonomic.config.AutonomicConfig;
+import org.apache.cassandra.autonomic.model.Subject;
 import org.apache.cassandra.autonomic.monitor.sensors.Signals;
 import org.apache.cassandra.config.DatabaseDescriptor;
 import org.apache.cassandra.config.DurationSpec;

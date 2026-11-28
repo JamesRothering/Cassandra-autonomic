@@ -20,7 +20,7 @@ package org.apache.cassandra.autonomic.coord;
 import org.junit.BeforeClass;
 import org.junit.Test;
 
-import org.apache.cassandra.autonomic.AutonomicConfig;
+import org.apache.cassandra.autonomic.config.AutonomicConfig;
 import org.apache.cassandra.config.DatabaseDescriptor;
 import org.apache.cassandra.config.DurationSpec;
 

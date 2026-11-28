@@ -15,40 +15,9 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package org.apache.cassandra.autonomic.monitor;
+package org.apache.cassandra.autonomic.model;
 
-import java.util.Objects;
-
-/** Name of a measured quantity, for example {@code table.read_latency_p99_micros}. */
-public final class SignalId
+public interface ObservationSink
 {
-    public final String name;
-
-    public SignalId(String name)
-    {
-        this.name = Objects.requireNonNull(name);
-    }
-
-    public static SignalId of(String name)
-    {
-        return new SignalId(name);
-    }
-
-    @Override
-    public boolean equals(Object o)
-    {
-        return o instanceof SignalId && ((SignalId) o).name.equals(name);
-    }
-
-    @Override
-    public int hashCode()
-    {
-        return name.hashCode();
-    }
-
-    @Override
-    public String toString()
-    {
-        return name;
-    }
+    void accept(Observation o);
 }

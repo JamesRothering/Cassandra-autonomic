@@ -37,14 +37,11 @@ import java.util.function.Supplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import org.apache.cassandra.autonomic.AutonomicConfig;
-import org.apache.cassandra.autonomic.AutonomicService;
-import org.apache.cassandra.autonomic.analyze.Diagnosis;
-import org.apache.cassandra.autonomic.analyze.Severity;
 import org.apache.cassandra.autonomic.analyze.detectors.CompactionBacklogDetector;
 import org.apache.cassandra.autonomic.analyze.detectors.DiskPressureDetector;
 import org.apache.cassandra.autonomic.analyze.detectors.GcPressureDetector;
 import org.apache.cassandra.autonomic.analyze.detectors.PoolSaturationDetector;
+import org.apache.cassandra.autonomic.config.AutonomicConfig;
 import org.apache.cassandra.autonomic.coord.Claim;
 import org.apache.cassandra.autonomic.coord.ClusterCoordinator;
 import org.apache.cassandra.autonomic.coord.ClusterLedger;
@@ -53,7 +50,6 @@ import org.apache.cassandra.autonomic.execute.ActionContext;
 import org.apache.cassandra.autonomic.execute.ClusterActionExecution;
 import org.apache.cassandra.autonomic.execute.ClusterActuator;
 import org.apache.cassandra.autonomic.execute.StepResult;
-import org.apache.cassandra.autonomic.execute.Verdict;
 import org.apache.cassandra.autonomic.knowledge.KnowledgeView;
 import org.apache.cassandra.autonomic.layout.AdoptKey;
 import org.apache.cassandra.autonomic.layout.Eligibility;
@@ -77,9 +73,12 @@ import org.apache.cassandra.autonomic.layout.RemoveKey;
 import org.apache.cassandra.autonomic.layout.RowMapper;
 import org.apache.cassandra.autonomic.layout.SplitEvaluation;
 import org.apache.cassandra.autonomic.layout.TableLayout;
-import org.apache.cassandra.autonomic.monitor.Subject;
+import org.apache.cassandra.autonomic.model.Action;
+import org.apache.cassandra.autonomic.model.Diagnosis;
+import org.apache.cassandra.autonomic.model.Severity;
+import org.apache.cassandra.autonomic.model.Subject;
+import org.apache.cassandra.autonomic.model.Verdict;
 import org.apache.cassandra.autonomic.monitor.sensors.Signals;
-import org.apache.cassandra.autonomic.plan.Action;
 import org.apache.cassandra.config.DatabaseDescriptor;
 import org.apache.cassandra.cql3.CQLStatement;
 import org.apache.cassandra.cql3.ColumnIdentifier;
@@ -308,9 +307,10 @@ public class PartitionSplitActuator implements ClusterActuator
         this.config = config;
     }
 
-    public static PartitionSplitActuator create(Supplier<AutonomicConfig> config)
+    /** @param knowledge the layer's view, which the action's own verification reads */
+    public static PartitionSplitActuator create(Supplier<AutonomicConfig> config, Supplier<KnowledgeView> knowledge)
     {
-        return new PartitionSplitActuator(new NodeEnv(), config);
+        return new PartitionSplitActuator(new NodeEnv(knowledge), config);
     }
 
     @Override
@@ -1724,6 +1724,13 @@ public class PartitionSplitActuator implements ClusterActuator
     /** Production: the metadata log, the epoch watermark verb, DDL through {@code Schema.submit}, writes at ALL. */
     static final class NodeEnv implements Env
     {
+        private final Supplier<KnowledgeView> knowledge;
+
+        NodeEnv(Supplier<KnowledgeView> knowledge)
+        {
+            this.knowledge = knowledge;
+        }
+
         @Override
         public ClusterMetadata metadata()
         {
@@ -1849,7 +1856,7 @@ public class PartitionSplitActuator implements ClusterActuator
         @Override
         public KnowledgeView knowledge()
         {
-            return AutonomicService.instance.knowledge();
+            return knowledge.get();
         }
     }
 }

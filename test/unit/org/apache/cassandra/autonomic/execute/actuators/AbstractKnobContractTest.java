@@ -21,9 +21,9 @@ import java.util.UUID;
 
 import org.apache.cassandra.autonomic.execute.AbstractActuatorContractTest;
 import org.apache.cassandra.autonomic.execute.Actuator;
-import org.apache.cassandra.autonomic.monitor.Subject;
-import org.apache.cassandra.autonomic.plan.Action;
-import org.apache.cassandra.autonomic.plan.ActionScope;
+import org.apache.cassandra.autonomic.model.Action;
+import org.apache.cassandra.autonomic.model.ActionScope;
+import org.apache.cassandra.autonomic.model.Subject;
 import org.apache.cassandra.utils.TimeUUID;
 
 /** Contract test of one knob over a {@link FakeHandle}; the action moves the knob one step in {@link #direction()}. */

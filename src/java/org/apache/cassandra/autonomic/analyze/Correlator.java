@@ -20,6 +20,7 @@ package org.apache.cassandra.autonomic.analyze;
 import java.util.List;
 
 import org.apache.cassandra.autonomic.knowledge.KnowledgeView;
+import org.apache.cassandra.autonomic.model.Diagnosis;
 
 /** Analyze, second stage. Links symptoms to causes and suppresses derived diagnoses. */
 public interface Correlator

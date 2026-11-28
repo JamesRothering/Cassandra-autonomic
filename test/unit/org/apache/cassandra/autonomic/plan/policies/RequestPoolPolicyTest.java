@@ -24,18 +24,18 @@ import java.util.Optional;
 
 import org.junit.Test;
 
-import org.apache.cassandra.autonomic.analyze.Diagnosis;
-import org.apache.cassandra.autonomic.analyze.Severity;
 import org.apache.cassandra.autonomic.analyze.ThresholdDetector;
 import org.apache.cassandra.autonomic.execute.Actuator;
 import org.apache.cassandra.autonomic.execute.actuators.FakeHandle;
 import org.apache.cassandra.autonomic.execute.actuators.RequestPoolActuator;
 import org.apache.cassandra.autonomic.knowledge.InMemoryKnowledgeView;
 import org.apache.cassandra.autonomic.knowledge.ObservationStore;
-import org.apache.cassandra.autonomic.monitor.Observation;
-import org.apache.cassandra.autonomic.monitor.Subject;
+import org.apache.cassandra.autonomic.model.Action;
+import org.apache.cassandra.autonomic.model.Diagnosis;
+import org.apache.cassandra.autonomic.model.Observation;
+import org.apache.cassandra.autonomic.model.Severity;
+import org.apache.cassandra.autonomic.model.Subject;
 import org.apache.cassandra.autonomic.monitor.sensors.Signals;
-import org.apache.cassandra.autonomic.plan.Action;
 import org.apache.cassandra.autonomic.plan.Plan;
 import org.apache.cassandra.utils.TimeUUID;
 
@@ -230,7 +230,7 @@ public class RequestPoolPolicyTest
     public void anOperatorsPoolSizeIsLeftAlone() throws Exception
     {
         RequestPoolActuator knob = (RequestPoolActuator) actuators.get("read_pool");
-        knob.apply(new Action(TimeUUID.Generator.nextTimeUUID().asUUID(), "read_pool", org.apache.cassandra.autonomic.plan.ActionScope.NODE,
+        knob.apply(new Action(TimeUUID.Generator.nextTimeUUID().asUUID(), "read_pool", org.apache.cassandra.autonomic.model.ActionScope.NODE,
                               Subject.node(), Map.of("value", "12"), null), new org.apache.cassandra.autonomic.execute.ActionContext()
         {
             public long stepDeadlineMillis() { return Long.MAX_VALUE; }

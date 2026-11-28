@@ -29,7 +29,9 @@ import java.util.Set;
 import java.util.UUID;
 
 import org.apache.cassandra.autonomic.knowledge.KnowledgeView;
-import org.apache.cassandra.autonomic.monitor.Subject;
+import org.apache.cassandra.autonomic.model.Diagnosis;
+import org.apache.cassandra.autonomic.model.Severity;
+import org.apache.cassandra.autonomic.model.Subject;
 
 /**
  * Links symptoms to causes with a fixed table of cause/effect rules.

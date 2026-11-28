@@ -28,7 +28,7 @@ import java.util.concurrent.TimeUnit;
 import org.junit.AfterClass;
 import org.junit.Test;
 
-import org.apache.cassandra.autonomic.AutonomicConfig;
+import org.apache.cassandra.autonomic.config.AutonomicConfig;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;

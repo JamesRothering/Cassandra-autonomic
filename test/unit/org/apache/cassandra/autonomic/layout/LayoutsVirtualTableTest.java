@@ -26,7 +26,7 @@ import com.google.common.collect.ImmutableSet;
 import org.junit.BeforeClass;
 import org.junit.Test;
 
-import org.apache.cassandra.autonomic.knowledge.AutonomicVirtualTables;
+import org.apache.cassandra.autonomic.AutonomicVirtualTables;
 import org.apache.cassandra.cql3.CQLTester;
 import org.apache.cassandra.db.virtual.VirtualKeyspace;
 import org.apache.cassandra.db.virtual.VirtualKeyspaceRegistry;

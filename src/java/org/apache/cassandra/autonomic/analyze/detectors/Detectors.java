@@ -22,8 +22,8 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 
-import org.apache.cassandra.autonomic.AutonomicConfig;
 import org.apache.cassandra.autonomic.analyze.Detector;
+import org.apache.cassandra.autonomic.config.AutonomicConfig;
 
 /** The built-in detectors, built from {@code autonomic.detectors}; a detector is on unless its {@code enabled} is false. */
 public final class Detectors

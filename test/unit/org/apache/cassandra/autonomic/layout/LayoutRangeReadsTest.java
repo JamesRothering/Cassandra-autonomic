@@ -147,7 +147,7 @@ public class LayoutRangeReadsTest extends CQLTester
             ranges.add(command.dataRange().keyRange().toString());
             return StorageProxy.getRangeSlice(command, cl, coordinator, requestTime);
         });
-        org.apache.cassandra.autonomic.AutonomicConfig.LayoutConfig config = DatabaseDescriptor.getAutonomicConfig().layout;
+        org.apache.cassandra.autonomic.config.AutonomicConfig.LayoutConfig config = DatabaseDescriptor.getAutonomicConfig().layout;
         eagerRows = config.fanout_eager_rows;
         chunkRows = config.fanout_chunk_rows;
 

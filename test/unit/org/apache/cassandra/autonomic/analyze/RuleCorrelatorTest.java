@@ -26,7 +26,9 @@ import org.junit.Test;
 
 import org.apache.cassandra.autonomic.analyze.RuleCorrelator.Rule;
 import org.apache.cassandra.autonomic.analyze.RuleCorrelator.Scope;
-import org.apache.cassandra.autonomic.monitor.Subject;
+import org.apache.cassandra.autonomic.model.Diagnosis;
+import org.apache.cassandra.autonomic.model.Severity;
+import org.apache.cassandra.autonomic.model.Subject;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNull;

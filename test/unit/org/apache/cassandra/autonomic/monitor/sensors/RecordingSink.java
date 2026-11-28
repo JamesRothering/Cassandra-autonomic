@@ -22,10 +22,10 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
-import org.apache.cassandra.autonomic.monitor.Observation;
-import org.apache.cassandra.autonomic.monitor.ObservationSink;
-import org.apache.cassandra.autonomic.monitor.SignalId;
-import org.apache.cassandra.autonomic.monitor.Subject;
+import org.apache.cassandra.autonomic.model.Observation;
+import org.apache.cassandra.autonomic.model.ObservationSink;
+import org.apache.cassandra.autonomic.model.SignalId;
+import org.apache.cassandra.autonomic.model.Subject;
 
 /** Collects observations for assertions. */
 class RecordingSink implements ObservationSink

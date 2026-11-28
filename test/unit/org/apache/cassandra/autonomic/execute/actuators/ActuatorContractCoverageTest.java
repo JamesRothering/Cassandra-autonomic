@@ -23,7 +23,7 @@ import java.util.Set;
 import org.junit.BeforeClass;
 import org.junit.Test;
 
-import org.apache.cassandra.autonomic.AutonomicConfig;
+import org.apache.cassandra.autonomic.config.AutonomicConfig;
 import org.apache.cassandra.autonomic.execute.AbstractActuatorContractTest;
 import org.apache.cassandra.autonomic.execute.Actuator;
 import org.apache.cassandra.config.DatabaseDescriptor;

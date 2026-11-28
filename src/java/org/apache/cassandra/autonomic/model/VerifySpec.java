@@ -15,13 +15,11 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package org.apache.cassandra.autonomic.plan;
+package org.apache.cassandra.autonomic.model;
 
 import java.util.List;
 import java.util.Objects;
 
-import org.apache.cassandra.autonomic.monitor.SignalId;
-import org.apache.cassandra.autonomic.monitor.Subject;
 
 /** What must improve, and what must not regress, for an applied action to be committed. */
 public final class VerifySpec

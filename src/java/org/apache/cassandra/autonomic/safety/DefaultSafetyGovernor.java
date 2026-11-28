@@ -35,17 +35,17 @@ import java.util.concurrent.TimeUnit;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import org.apache.cassandra.autonomic.AutonomicConfig;
-import org.apache.cassandra.autonomic.AutonomicConfig.SafetyConfig;
-import org.apache.cassandra.autonomic.analyze.Diagnosis;
-import org.apache.cassandra.autonomic.analyze.Severity;
-import org.apache.cassandra.autonomic.execute.ActionOutcome;
-import org.apache.cassandra.autonomic.execute.ActionRecord;
-import org.apache.cassandra.autonomic.execute.ActionState;
+import org.apache.cassandra.autonomic.config.AutonomicConfig;
+import org.apache.cassandra.autonomic.config.AutonomicConfig.SafetyConfig;
 import org.apache.cassandra.autonomic.execute.Actuator;
 import org.apache.cassandra.autonomic.knowledge.KnowledgeView;
-import org.apache.cassandra.autonomic.plan.Action;
-import org.apache.cassandra.autonomic.plan.ActionScope;
+import org.apache.cassandra.autonomic.model.Action;
+import org.apache.cassandra.autonomic.model.ActionOutcome;
+import org.apache.cassandra.autonomic.model.ActionRecord;
+import org.apache.cassandra.autonomic.model.ActionScope;
+import org.apache.cassandra.autonomic.model.ActionState;
+import org.apache.cassandra.autonomic.model.Diagnosis;
+import org.apache.cassandra.autonomic.model.Severity;
 
 /**
  * The thirteen checks of overview 7.1 and the state behind them.

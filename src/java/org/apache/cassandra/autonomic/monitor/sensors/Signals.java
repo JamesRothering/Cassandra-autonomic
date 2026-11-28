@@ -22,7 +22,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
 
-import org.apache.cassandra.autonomic.monitor.SignalId;
+import org.apache.cassandra.autonomic.model.SignalId;
 
 /**
  * Every signal the production sensors emit, with its unit and meaning. Detectors depend on these names; renaming one

@@ -23,8 +23,9 @@ import java.util.Map;
 import java.util.Optional;
 
 import org.apache.cassandra.autonomic.knowledge.KnowledgeView;
-import org.apache.cassandra.autonomic.plan.Action;
-import org.apache.cassandra.autonomic.plan.ActionScope;
+import org.apache.cassandra.autonomic.model.Action;
+import org.apache.cassandra.autonomic.model.ActionScope;
+import org.apache.cassandra.autonomic.model.Verdict;
 
 /**
  * Execute. The verify/rollback contract is overview 7.3. {@code apply}, {@code verify}, {@code rollback} and

@@ -15,14 +15,16 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package org.apache.cassandra.autonomic.coord;
+package org.apache.cassandra.autonomic.safety;
 
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Function;
 
-import org.apache.cassandra.autonomic.plan.Action;
-import org.apache.cassandra.autonomic.safety.ClusterGate;
+import org.apache.cassandra.autonomic.coord.Claim;
+import org.apache.cassandra.autonomic.coord.ClusterCoordinator;
+import org.apache.cassandra.autonomic.coord.Lane;
+import org.apache.cassandra.autonomic.model.Action;
 import org.apache.cassandra.tcm.membership.NodeId;
 
 /**

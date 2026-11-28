@@ -35,8 +35,7 @@ import java.util.function.Supplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import org.apache.cassandra.autonomic.AutonomicConfig;
-import org.apache.cassandra.autonomic.AutonomicService;
+import org.apache.cassandra.autonomic.config.AutonomicConfig;
 import org.apache.cassandra.autonomic.coord.Claim;
 import org.apache.cassandra.autonomic.coord.ClusterCoordinator;
 import org.apache.cassandra.autonomic.coord.ClusterLedger;
@@ -45,7 +44,6 @@ import org.apache.cassandra.autonomic.execute.ActionContext;
 import org.apache.cassandra.autonomic.execute.ClusterActionExecution;
 import org.apache.cassandra.autonomic.execute.ClusterActuator;
 import org.apache.cassandra.autonomic.execute.StepResult;
-import org.apache.cassandra.autonomic.execute.Verdict;
 import org.apache.cassandra.autonomic.knowledge.KnowledgeView;
 import org.apache.cassandra.autonomic.layout.AdoptKey;
 import org.apache.cassandra.autonomic.layout.BasePurge;
@@ -65,9 +63,10 @@ import org.apache.cassandra.autonomic.layout.RemoveKey;
 import org.apache.cassandra.autonomic.layout.RowMapper;
 import org.apache.cassandra.autonomic.layout.SplitEvaluation;
 import org.apache.cassandra.autonomic.layout.TableLayout;
-import org.apache.cassandra.autonomic.monitor.Subject;
+import org.apache.cassandra.autonomic.model.Action;
+import org.apache.cassandra.autonomic.model.Subject;
+import org.apache.cassandra.autonomic.model.Verdict;
 import org.apache.cassandra.autonomic.monitor.sensors.Signals;
-import org.apache.cassandra.autonomic.plan.Action;
 import org.apache.cassandra.config.DatabaseDescriptor;
 import org.apache.cassandra.db.ConsistencyLevel;
 import org.apache.cassandra.db.Keyspace;
@@ -259,9 +258,10 @@ public class PartitionUnsplitActuator implements ClusterActuator
         this.config = config;
     }
 
-    public static PartitionUnsplitActuator create(Supplier<AutonomicConfig> config)
+    /** @param knowledge the layer's view, which the action's own verification reads */
+    public static PartitionUnsplitActuator create(Supplier<AutonomicConfig> config, Supplier<KnowledgeView> knowledge)
     {
-        return new PartitionUnsplitActuator(new NodeEnv(), config);
+        return new PartitionUnsplitActuator(new NodeEnv(knowledge), config);
     }
 
     @Override
@@ -1423,7 +1423,14 @@ public class PartitionUnsplitActuator implements ClusterActuator
 
     static final class NodeEnv implements Env
     {
-        private final PartitionSplitActuator.NodeEnv split = new PartitionSplitActuator.NodeEnv();
+        private final Supplier<KnowledgeView> knowledge;
+        private final PartitionSplitActuator.NodeEnv split;
+
+        NodeEnv(Supplier<KnowledgeView> knowledge)
+        {
+            this.knowledge = knowledge;
+            this.split = new PartitionSplitActuator.NodeEnv(knowledge);
+        }
 
         @Override
         public ClusterMetadata metadata()
@@ -1596,7 +1603,7 @@ public class PartitionUnsplitActuator implements ClusterActuator
         @Override
         public KnowledgeView knowledge()
         {
-            return AutonomicService.instance.knowledge();
+            return knowledge.get();
         }
     }
 }

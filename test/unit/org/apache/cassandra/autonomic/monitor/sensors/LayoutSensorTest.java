@@ -23,7 +23,7 @@ import org.junit.After;
 import org.junit.Test;
 
 import org.apache.cassandra.autonomic.layout.LayoutProfiler;
-import org.apache.cassandra.autonomic.monitor.Subject;
+import org.apache.cassandra.autonomic.model.Subject;
 import org.apache.cassandra.cql3.CQLTester;
 import org.apache.cassandra.db.marshal.Int32Type;
 import org.apache.cassandra.schema.Schema;

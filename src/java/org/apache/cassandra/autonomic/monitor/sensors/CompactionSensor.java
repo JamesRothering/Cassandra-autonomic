@@ -19,10 +19,10 @@ package org.apache.cassandra.autonomic.monitor.sensors;
 
 import java.util.Set;
 
-import org.apache.cassandra.autonomic.monitor.ObservationSink;
+import org.apache.cassandra.autonomic.model.ObservationSink;
+import org.apache.cassandra.autonomic.model.SignalId;
+import org.apache.cassandra.autonomic.model.Subject;
 import org.apache.cassandra.autonomic.monitor.Sensor;
-import org.apache.cassandra.autonomic.monitor.SignalId;
-import org.apache.cassandra.autonomic.monitor.Subject;
 import org.apache.cassandra.db.compaction.CompactionManager;
 import org.apache.cassandra.metrics.CompactionMetrics;
 

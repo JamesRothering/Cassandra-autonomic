@@ -31,16 +31,12 @@ import com.google.common.collect.ImmutableSet;
 import org.junit.BeforeClass;
 import org.junit.Test;
 
-import org.apache.cassandra.autonomic.AutonomicConfig;
-import org.apache.cassandra.autonomic.analyze.Diagnosis;
-import org.apache.cassandra.autonomic.analyze.Severity;
 import org.apache.cassandra.autonomic.analyze.detectors.SplitOutcomeDetectors;
+import org.apache.cassandra.autonomic.config.AutonomicConfig;
 import org.apache.cassandra.autonomic.coord.Claim;
 import org.apache.cassandra.autonomic.coord.ClusterLedger;
 import org.apache.cassandra.autonomic.coord.FakeCluster;
 import org.apache.cassandra.autonomic.coord.Lane;
-import org.apache.cassandra.autonomic.execute.ActionRecord;
-import org.apache.cassandra.autonomic.execute.ActionState;
 import org.apache.cassandra.autonomic.execute.actuators.PartitionUnsplitActuator;
 import org.apache.cassandra.autonomic.knowledge.InMemoryKnowledgeView;
 import org.apache.cassandra.autonomic.knowledge.KnowledgeView;
@@ -51,9 +47,13 @@ import org.apache.cassandra.autonomic.layout.LayoutRegistry;
 import org.apache.cassandra.autonomic.layout.LayoutRegistryValue;
 import org.apache.cassandra.autonomic.layout.Phase;
 import org.apache.cassandra.autonomic.layout.TableLayout;
-import org.apache.cassandra.autonomic.monitor.Subject;
-import org.apache.cassandra.autonomic.plan.Action;
-import org.apache.cassandra.autonomic.plan.ActionScope;
+import org.apache.cassandra.autonomic.model.Action;
+import org.apache.cassandra.autonomic.model.ActionRecord;
+import org.apache.cassandra.autonomic.model.ActionScope;
+import org.apache.cassandra.autonomic.model.ActionState;
+import org.apache.cassandra.autonomic.model.Diagnosis;
+import org.apache.cassandra.autonomic.model.Severity;
+import org.apache.cassandra.autonomic.model.Subject;
 import org.apache.cassandra.autonomic.plan.Plan;
 import org.apache.cassandra.config.DatabaseDescriptor;
 import org.apache.cassandra.db.marshal.Int32Type;
@@ -214,7 +214,7 @@ public class PartitionUnsplitPolicyTest
     @Test
     public void neverApprovedAutomatically()
     {
-        PartitionUnsplitActuator actuator = PartitionUnsplitActuator.create(() -> config);
+        PartitionUnsplitActuator actuator = PartitionUnsplitActuator.create(() -> config, () -> view);
         for (Diagnosis d : List.of(notEffective(), pending(now[0]), orphaned()))
             assertTrue(actuator.requiresManualApproval(policy.plan(d, view).get().actions.get(0)));
     }

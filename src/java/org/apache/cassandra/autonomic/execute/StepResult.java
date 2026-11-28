@@ -22,6 +22,7 @@ import java.util.Objects;
 
 import com.google.common.collect.ImmutableMap;
 
+import org.apache.cassandra.autonomic.model.Verdict;
 import org.apache.cassandra.tcm.Transformation;
 
 /**

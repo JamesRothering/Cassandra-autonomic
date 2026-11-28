@@ -15,15 +15,40 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package org.apache.cassandra.autonomic.execute;
+package org.apache.cassandra.autonomic.model;
 
-/** Action states of the state machine in overview 7.2. */
-public enum ActionState
+import java.util.Objects;
+
+/** Name of a measured quantity, for example {@code table.read_latency_p99_micros}. */
+public final class SignalId
 {
-    PROPOSED, REJECTED, APPROVED, APPLYING, VERIFYING, COMMITTED, ROLLING_BACK, ROLLED_BACK, SUPERSEDED, FAILED;
+    public final String name;
 
-    public boolean isTerminal()
+    public SignalId(String name)
     {
-        return this == REJECTED || this == COMMITTED || this == ROLLED_BACK || this == SUPERSEDED || this == FAILED;
+        this.name = Objects.requireNonNull(name);
+    }
+
+    public static SignalId of(String name)
+    {
+        return new SignalId(name);
+    }
+
+    @Override
+    public boolean equals(Object o)
+    {
+        return o instanceof SignalId && ((SignalId) o).name.equals(name);
+    }
+
+    @Override
+    public int hashCode()
+    {
+        return name.hashCode();
+    }
+
+    @Override
+    public String toString()
+    {
+        return name;
     }
 }

@@ -15,9 +15,9 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package org.apache.cassandra.autonomic.monitor;
+package org.apache.cassandra.autonomic.model;
 
-public interface ObservationSink
+public enum Severity
 {
-    void accept(Observation o);
+    INFO, WARN, CRITICAL
 }

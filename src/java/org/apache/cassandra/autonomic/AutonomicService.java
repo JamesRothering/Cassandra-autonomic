@@ -46,23 +46,19 @@ import org.slf4j.LoggerFactory;
 
 import org.apache.cassandra.autonomic.analyze.Correlator;
 import org.apache.cassandra.autonomic.analyze.Detector;
-import org.apache.cassandra.autonomic.analyze.Diagnosis;
 import org.apache.cassandra.autonomic.analyze.RuleCorrelator;
-import org.apache.cassandra.autonomic.analyze.Severity;
 import org.apache.cassandra.autonomic.analyze.detectors.BaselineDriftDetector;
 import org.apache.cassandra.autonomic.analyze.detectors.CapacityExhaustedDetector;
 import org.apache.cassandra.autonomic.analyze.detectors.Detectors;
 import org.apache.cassandra.autonomic.analyze.detectors.SplitOutcomeDetectors;
+import org.apache.cassandra.autonomic.config.AutonomicConfig;
 import org.apache.cassandra.autonomic.coord.Claim;
 import org.apache.cassandra.autonomic.coord.ClusterCoordinator;
 import org.apache.cassandra.autonomic.coord.ClusterLedger;
 import org.apache.cassandra.autonomic.coord.Lane;
-import org.apache.cassandra.autonomic.coord.LedgerClusterGate;
 import org.apache.cassandra.autonomic.coord.Recent;
 import org.apache.cassandra.autonomic.coord.TcmEnvironment;
 import org.apache.cassandra.autonomic.execute.ActionExecutor;
-import org.apache.cassandra.autonomic.execute.ActionRecord;
-import org.apache.cassandra.autonomic.execute.ActionState;
 import org.apache.cassandra.autonomic.execute.Actuator;
 import org.apache.cassandra.autonomic.execute.ActuatorRegistry;
 import org.apache.cassandra.autonomic.execute.ClusterActionExecution;
@@ -79,9 +75,16 @@ import org.apache.cassandra.autonomic.knowledge.KnowledgeView;
 import org.apache.cassandra.autonomic.knowledge.ObservationStore;
 import org.apache.cassandra.autonomic.layout.LayoutAnnotations;
 import org.apache.cassandra.autonomic.layout.LayoutService;
-import org.apache.cassandra.autonomic.monitor.ObservationSink;
+import org.apache.cassandra.autonomic.model.Action;
+import org.apache.cassandra.autonomic.model.ActionRecord;
+import org.apache.cassandra.autonomic.model.ActionScope;
+import org.apache.cassandra.autonomic.model.ActionState;
+import org.apache.cassandra.autonomic.model.Diagnosis;
+import org.apache.cassandra.autonomic.model.ObservationSink;
+import org.apache.cassandra.autonomic.model.Severity;
+import org.apache.cassandra.autonomic.model.Subject;
+import org.apache.cassandra.autonomic.model.VerifySpec;
 import org.apache.cassandra.autonomic.monitor.Sensor;
-import org.apache.cassandra.autonomic.monitor.Subject;
 import org.apache.cassandra.autonomic.monitor.sensors.CacheSensor;
 import org.apache.cassandra.autonomic.monitor.sensors.ClientRequestSensor;
 import org.apache.cassandra.autonomic.monitor.sensors.CompactionSensor;
@@ -94,18 +97,16 @@ import org.apache.cassandra.autonomic.monitor.sensors.PeerSensor;
 import org.apache.cassandra.autonomic.monitor.sensors.Signals;
 import org.apache.cassandra.autonomic.monitor.sensors.TableSensor;
 import org.apache.cassandra.autonomic.monitor.sensors.ThreadPoolSensor;
-import org.apache.cassandra.autonomic.plan.Action;
-import org.apache.cassandra.autonomic.plan.ActionScope;
 import org.apache.cassandra.autonomic.plan.Plan;
 import org.apache.cassandra.autonomic.plan.PlanSink;
 import org.apache.cassandra.autonomic.plan.Policy;
-import org.apache.cassandra.autonomic.plan.VerifySpec;
 import org.apache.cassandra.autonomic.plan.policies.LoadSpikePolicy;
 import org.apache.cassandra.autonomic.plan.policies.PartitionSplitPolicy;
 import org.apache.cassandra.autonomic.plan.policies.PartitionUnsplitPolicy;
 import org.apache.cassandra.autonomic.plan.policies.Policies;
 import org.apache.cassandra.autonomic.safety.ClusterGate;
 import org.apache.cassandra.autonomic.safety.DefaultSafetyGovernor;
+import org.apache.cassandra.autonomic.safety.LedgerClusterGate;
 import org.apache.cassandra.autonomic.safety.Reasons;
 import org.apache.cassandra.concurrent.ScheduledExecutorPlus;
 import org.apache.cassandra.config.DatabaseDescriptor;
@@ -1209,7 +1210,7 @@ public class AutonomicService implements AutonomicServiceMBean
             int inFlight = 0;
             for (ActionRecord r : ex.liveActions())
             {
-                if (r.state == org.apache.cassandra.autonomic.execute.ActionState.PROPOSED)
+                if (r.state == org.apache.cassandra.autonomic.model.ActionState.PROPOSED)
                     awaitingApproval++;
                 else
                     inFlight++;

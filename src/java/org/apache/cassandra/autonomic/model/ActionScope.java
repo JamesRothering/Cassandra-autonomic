@@ -15,9 +15,9 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package org.apache.cassandra.autonomic.analyze;
+package org.apache.cassandra.autonomic.model;
 
-public enum Severity
+public enum ActionScope
 {
-    INFO, WARN, CRITICAL
+    NODE, CLUSTER
 }

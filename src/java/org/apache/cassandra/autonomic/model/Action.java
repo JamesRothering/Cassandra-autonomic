@@ -15,7 +15,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package org.apache.cassandra.autonomic.plan;
+package org.apache.cassandra.autonomic.model;
 
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -23,7 +23,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 
-import org.apache.cassandra.autonomic.monitor.Subject;
 
 public final class Action
 {

@@ -22,15 +22,15 @@ import java.util.Map;
 
 import org.junit.Test;
 
-import org.apache.cassandra.autonomic.AutonomicConfig;
-import org.apache.cassandra.autonomic.execute.Verdict;
+import org.apache.cassandra.autonomic.config.AutonomicConfig;
 import org.apache.cassandra.autonomic.knowledge.InMemoryKnowledgeView;
 import org.apache.cassandra.autonomic.knowledge.ObservationStore;
 import org.apache.cassandra.autonomic.layout.SplitEvaluation.Baseline;
 import org.apache.cassandra.autonomic.layout.SplitEvaluation.Window;
-import org.apache.cassandra.autonomic.monitor.Observation;
-import org.apache.cassandra.autonomic.monitor.SignalId;
-import org.apache.cassandra.autonomic.monitor.Subject;
+import org.apache.cassandra.autonomic.model.Observation;
+import org.apache.cassandra.autonomic.model.SignalId;
+import org.apache.cassandra.autonomic.model.Subject;
+import org.apache.cassandra.autonomic.model.Verdict;
 import org.apache.cassandra.autonomic.monitor.sensors.HotPartitionSensor;
 import org.apache.cassandra.autonomic.monitor.sensors.Signals;
 

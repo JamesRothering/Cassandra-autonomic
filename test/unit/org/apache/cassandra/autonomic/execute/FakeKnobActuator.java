@@ -26,8 +26,9 @@ import java.util.Optional;
 import java.util.UUID;
 
 import org.apache.cassandra.autonomic.knowledge.KnowledgeView;
-import org.apache.cassandra.autonomic.plan.Action;
-import org.apache.cassandra.autonomic.plan.ActionScope;
+import org.apache.cassandra.autonomic.model.Action;
+import org.apache.cassandra.autonomic.model.ActionScope;
+import org.apache.cassandra.autonomic.model.Verdict;
 
 /**
  * Test-only actuator over one in-memory knob. {@code params.value} is the value to set. Satisfies the contract of

@@ -15,18 +15,12 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package org.apache.cassandra.autonomic.coord;
+package org.apache.cassandra.autonomic.layout;
 
-import org.apache.cassandra.autonomic.layout.AdoptKey;
-import org.apache.cassandra.autonomic.layout.AdvanceLayout;
-import org.apache.cassandra.autonomic.layout.BeginUnsplit;
-import org.apache.cassandra.autonomic.layout.FinishKey;
-import org.apache.cassandra.autonomic.layout.RegisterKey;
-import org.apache.cassandra.autonomic.layout.ReleaseKey;
-import org.apache.cassandra.autonomic.layout.RemoveKey;
-import org.apache.cassandra.autonomic.layout.RemoveOrphanLayout;
-import org.apache.cassandra.autonomic.layout.ReportBackfill;
-import org.apache.cassandra.autonomic.layout.ReportHints;
+import org.apache.cassandra.autonomic.coord.AdvanceAction;
+import org.apache.cassandra.autonomic.coord.ClaimAction;
+import org.apache.cassandra.autonomic.coord.ReleaseAction;
+import org.apache.cassandra.autonomic.coord.SetClusterActionsEnabled;
 import org.apache.cassandra.tcm.transformations.CustomTransformation;
 
 /**

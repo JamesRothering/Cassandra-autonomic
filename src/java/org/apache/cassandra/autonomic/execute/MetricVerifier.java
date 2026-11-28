@@ -26,9 +26,10 @@ import org.slf4j.LoggerFactory;
 
 import org.apache.cassandra.autonomic.knowledge.KnowledgeView;
 import org.apache.cassandra.autonomic.knowledge.Series;
-import org.apache.cassandra.autonomic.monitor.SignalId;
-import org.apache.cassandra.autonomic.monitor.Subject;
-import org.apache.cassandra.autonomic.plan.VerifySpec;
+import org.apache.cassandra.autonomic.model.SignalId;
+import org.apache.cassandra.autonomic.model.Subject;
+import org.apache.cassandra.autonomic.model.Verdict;
+import org.apache.cassandra.autonomic.model.VerifySpec;
 
 /**
  * Baselines and verdicts of overview 7.3, rules 5, 6 and 8. Pure functions of a {@link KnowledgeView}; callable from

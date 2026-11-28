@@ -15,9 +15,15 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package org.apache.cassandra.autonomic.execute;
+package org.apache.cassandra.autonomic.model;
 
-public enum Verdict
+/** Action states of the state machine in overview 7.2. */
+public enum ActionState
 {
-    IMPROVED, NEUTRAL, REGRESSED, INCONCLUSIVE
+    PROPOSED, REJECTED, APPROVED, APPLYING, VERIFYING, COMMITTED, ROLLING_BACK, ROLLED_BACK, SUPERSEDED, FAILED;
+
+    public boolean isTerminal()
+    {
+        return this == REJECTED || this == COMMITTED || this == ROLLED_BACK || this == SUPERSEDED || this == FAILED;
+    }
 }

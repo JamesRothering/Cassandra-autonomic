@@ -17,11 +17,11 @@
  */
 package org.apache.cassandra.autonomic.safety;
 
-import org.apache.cassandra.autonomic.execute.ActionOutcome;
-import org.apache.cassandra.autonomic.execute.ActionRecord;
-import org.apache.cassandra.autonomic.execute.ActionState;
 import org.apache.cassandra.autonomic.knowledge.KnowledgeView;
-import org.apache.cassandra.autonomic.plan.Action;
+import org.apache.cassandra.autonomic.model.Action;
+import org.apache.cassandra.autonomic.model.ActionOutcome;
+import org.apache.cassandra.autonomic.model.ActionRecord;
+import org.apache.cassandra.autonomic.model.ActionState;
 
 /**
  * Safety. Single decision point; see overview 7.

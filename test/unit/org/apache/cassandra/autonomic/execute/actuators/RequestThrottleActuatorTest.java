@@ -26,9 +26,9 @@ import org.junit.Test;
 
 import org.apache.cassandra.autonomic.execute.AbstractActuatorContractTest;
 import org.apache.cassandra.autonomic.execute.Actuator;
-import org.apache.cassandra.autonomic.monitor.Subject;
-import org.apache.cassandra.autonomic.plan.Action;
-import org.apache.cassandra.autonomic.plan.ActionScope;
+import org.apache.cassandra.autonomic.model.Action;
+import org.apache.cassandra.autonomic.model.ActionScope;
+import org.apache.cassandra.autonomic.model.Subject;
 import org.apache.cassandra.config.DatabaseDescriptor;
 import org.apache.cassandra.service.StorageService;
 import org.apache.cassandra.transport.ClientResourceLimits;

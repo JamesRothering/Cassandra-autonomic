@@ -22,6 +22,7 @@ import java.util.Map;
 import org.junit.Test;
 import org.yaml.snakeyaml.Yaml;
 
+import org.apache.cassandra.autonomic.config.AutonomicConfig;
 import org.apache.cassandra.config.Config;
 import org.apache.cassandra.config.YamlConfigurationLoader;
 

@@ -25,9 +25,9 @@ import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 
-import org.apache.cassandra.autonomic.AutonomicConfig;
-import org.apache.cassandra.autonomic.monitor.Observation;
-import org.apache.cassandra.autonomic.monitor.Subject;
+import org.apache.cassandra.autonomic.config.AutonomicConfig;
+import org.apache.cassandra.autonomic.model.Observation;
+import org.apache.cassandra.autonomic.model.Subject;
 import org.apache.cassandra.config.DatabaseDescriptor;
 import org.apache.cassandra.config.DurationSpec;
 import org.apache.cassandra.cql3.CQLTester;
@@ -133,7 +133,7 @@ public class HotPartitionSensorTest extends CQLTester
         assertTrue(sink.of(Signals.PARTITION_READ_SHARE).isEmpty());
     }
 
-    private Subject topOf(RecordingSink sink, org.apache.cassandra.autonomic.monitor.SignalId signal)
+    private Subject topOf(RecordingSink sink, org.apache.cassandra.autonomic.model.SignalId signal)
     {
         Observation top = null;
         for (Observation o : sink.of(signal))
