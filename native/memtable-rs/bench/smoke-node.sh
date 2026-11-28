@@ -78,10 +78,11 @@ for _ in $(seq 120); do
 done
 grep -q "Starting listening for CQL clients" "$DIR/logs/system.log" || { echo "node did not start"; exit 1; }
 nodetool() { bin/nodetool -h 127.0.0.1 -p 7499 "$@"; }
-stress=(tools/bin/cassandra-stress user profile=native/memtable-rs/bench/smoke/rust-stress.yaml -node $ADDR -port native=9100 jmx=7499 -mode native cql3 -rate threads=8)
-"${stress[@]}" "ops(insert=1)" duration="$WRITE" -log file="$DIR/stress-write.log" > "$DIR/stress-write.out" 2>&1 || { echo "stress write failed"; tail -30 "$DIR/stress-write.out"; exit 1; }
+profile=profile=native/memtable-rs/bench/smoke/rust-stress.yaml
+opts=(-node $ADDR -port native=9100 jmx=7499 -mode native cql3 -rate threads=8)
+tools/bin/cassandra-stress user $profile "ops(insert=1)" duration="$WRITE" "${opts[@]}" -log file="$DIR/stress-write.log" > "$DIR/stress-write.out" 2>&1 || { echo "stress write failed"; tail -30 "$DIR/stress-write.out"; exit 1; }
 grep -E "^(Op rate|Partition rate|Row rate|Latency mean|Latency 99th|Total errors|Total operation time)" "$DIR/stress-write.out" | sed 's/^/write: /'
-"${stress[@]}" "ops(insert=1,point=2,partition=1)" duration="$READ" -log file="$DIR/stress-mixed.log" > "$DIR/stress-mixed.out" 2>&1 || { echo "stress mixed failed"; tail -30 "$DIR/stress-mixed.out"; exit 1; }
+tools/bin/cassandra-stress user $profile "ops(insert=1,point=2,partition=1)" duration="$READ" "${opts[@]}" -log file="$DIR/stress-mixed.log" > "$DIR/stress-mixed.out" 2>&1 || { echo "stress mixed failed"; tail -30 "$DIR/stress-mixed.out"; exit 1; }
 grep -E "^(Op rate|Latency mean|Latency 99th|Total errors|Total operation time)" "$DIR/stress-mixed.out" | sed 's/^/mixed: /'
 nodetool flush rust_smoke kv
 echo "memtable class: $(grep -c 'RustBackedMemtable' "$DIR/logs/system.log") log lines mention RustBackedMemtable"
