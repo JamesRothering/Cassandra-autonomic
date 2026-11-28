@@ -34,12 +34,9 @@ import org.apache.cassandra.autonomic.knowledge.Series;
 import org.apache.cassandra.autonomic.monitor.SignalId;
 import org.apache.cassandra.autonomic.monitor.Subject;
 import org.apache.cassandra.autonomic.monitor.sensors.Signals;
-import org.apache.cassandra.autonomic.plan.Action;
-import org.apache.cassandra.autonomic.plan.ActionScope;
 import org.apache.cassandra.autonomic.plan.Plan;
 import org.apache.cassandra.autonomic.plan.Policy;
 import org.apache.cassandra.autonomic.plan.VerifySpec;
-import org.apache.cassandra.utils.TimeUUID;
 
 /**
  * Adaptive throttling of the native transport (overview 8.1), AIMD over {@link RequestThrottleActuator}.
@@ -192,8 +189,6 @@ public class RequestThrottlePolicy implements Policy
         Optional<VerifySpec> verify = Policies.forProblem(spec, diagnosis, knowledge, name());
         if (!verify.isPresent())
             return Optional.empty();
-        Action action = new Action(TimeUUID.Generator.nextTimeUUID().asUUID(), knob.name(), ActionScope.NODE, Subject.node(),
-                                   RequestThrottleActuator.params(target, diagnosis.id.toString()), verify.get());
-        return Optional.of(new Plan(TimeUUID.Generator.nextTimeUUID().asUUID(), diagnosis.id, name(), List.of(action), rationale));
+        return Optional.of(Policies.nodePlan(name(), diagnosis, knob.name(), RequestThrottleActuator.params(target, diagnosis.id.toString()), verify.get(), rationale));
     }
 }

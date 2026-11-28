@@ -30,20 +30,16 @@ import org.apache.cassandra.tcm.Transformation;
 import org.apache.cassandra.tcm.membership.NodeId;
 import org.apache.cassandra.tcm.serialization.AsymmetricMetadataSerializer;
 import org.apache.cassandra.tcm.serialization.Version;
-import org.apache.cassandra.utils.ByteBufferUtil;
 
 /**
  * Moves a key from phase {@code from} to {@code to} (design 2.4, 4.2), or restarts the backfill generation
  * ({@code from == to}, {@code generation} one higher), and advances the claim to the new phase in the same commit.
  */
-public final class AdvanceLayout extends LayoutTransformation
+public final class AdvanceLayout extends KeyTransformation
 {
     public static final String NAME = "org.apache.cassandra.autonomic.layout.AdvanceLayout";
     public static final Serializer serializer = new Serializer();
 
-    private final ClaimStep claim;
-    public final TableId logical;
-    public final ByteBuffer keyBytes;
     public final Phase from;
     public final Phase to;
     public final int generation;
@@ -56,29 +52,16 @@ public final class AdvanceLayout extends LayoutTransformation
 
     private AdvanceLayout(ClaimStep claim, TableId logical, ByteBuffer keyBytes, Phase from, Phase to, int generation)
     {
-        this.claim = claim;
-        this.logical = Objects.requireNonNull(logical);
-        this.keyBytes = TableLayout.key(keyBytes);
+        super(claim, logical, keyBytes);
         this.from = Objects.requireNonNull(from);
         this.to = Objects.requireNonNull(to);
         this.generation = generation;
-    }
-
-    public UUID actionId()
-    {
-        return claim.actionId;
     }
 
     @Override
     public String name()
     {
         return NAME;
-    }
-
-    @Override
-    ClaimStep claimStep()
-    {
-        return claim;
     }
 
     @Override
@@ -94,24 +77,15 @@ public final class AdvanceLayout extends LayoutTransformation
     }
 
     @Override
-    public boolean equals(Object o)
+    Object[] details()
     {
-        if (!(o instanceof AdvanceLayout))
-            return false;
-        AdvanceLayout a = (AdvanceLayout) o;
-        return claim.equals(a.claim) && logical.equals(a.logical) && keyBytes.equals(a.keyBytes) && from == a.from && to == a.to && generation == a.generation;
+        return new Object[]{ from, to, generation };
     }
 
     @Override
-    public int hashCode()
+    String describe()
     {
-        return Objects.hash(claim, logical, keyBytes, from, to, generation);
-    }
-
-    @Override
-    public String toString()
-    {
-        return "AdvanceLayout{" + claim + ' ' + logical + " key=" + ByteBufferUtil.bytesToHex(keyBytes) + ' ' + from + " -> " + to + " generation=" + generation + '}';
+        return " " + from + " -> " + to + " generation=" + generation;
     }
 
     public static final class Serializer implements AsymmetricMetadataSerializer<Transformation, AdvanceLayout>
@@ -124,10 +98,7 @@ public final class AdvanceLayout extends LayoutTransformation
         public void serialize(Transformation t, DataOutputPlus out, Version version) throws IOException
         {
             AdvanceLayout a = (AdvanceLayout) t;
-            out.writeByte(FORMAT);
-            a.claim.serialize(out);
-            a.logical.serialize(out);
-            writeKey(a.keyBytes, out);
+            a.writeHead(FORMAT, out);
             out.writeByte(a.from.id);
             out.writeByte(a.to.id);
             out.writeInt(a.generation);
@@ -137,19 +108,17 @@ public final class AdvanceLayout extends LayoutTransformation
         public AdvanceLayout deserialize(DataInputPlus in, Version version) throws IOException
         {
             checkFormat(in.readByte(), NAME);
-            ClaimStep claim = ClaimStep.deserialize(in);
-            TableId logical = TableId.deserialize(in);
-            ByteBuffer key = readKey(in);
+            Head h = Head.read(in);
             Phase from = readPhase(in);
             Phase to = readPhase(in);
-            return new AdvanceLayout(claim, logical, key, from, to, in.readInt());
+            return new AdvanceLayout(h.claim, h.logical, h.keyBytes, from, to, in.readInt());
         }
 
         @Override
         public long serializedSize(Transformation t, Version version)
         {
             AdvanceLayout a = (AdvanceLayout) t;
-            return 1 + ClaimStep.SERIALIZED_SIZE + a.logical.serializedSize() + keySize(a.keyBytes) + 2 + Integer.BYTES;
+            return a.headSize() + 2 + Integer.BYTES;
         }
     }
 }

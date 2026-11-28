@@ -20,7 +20,6 @@ package org.apache.cassandra.autonomic.layout;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.util.Collections;
-import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 
@@ -33,7 +32,6 @@ import org.apache.cassandra.tcm.Transformation;
 import org.apache.cassandra.tcm.membership.NodeId;
 import org.apache.cassandra.tcm.serialization.AsymmetricMetadataSerializer;
 import org.apache.cassandra.tcm.serialization.Version;
-import org.apache.cassandra.utils.ByteBufferUtil;
 
 /**
  * Ends the migration of a key in {@link Phase#CLEANUP}: {@link Phase#STEADY}, still owned by the action until it has
@@ -41,14 +39,11 @@ import org.apache.cassandra.utils.ByteBufferUtil;
  * Rejected unless the reconcile generation was started and every natural replica of the key's token in the placement
  * of this epoch has reported it (ADR-033): a replica that joined after the owner's last check has not.
  */
-public final class FinishKey extends LayoutTransformation
+public final class FinishKey extends KeyTransformation
 {
     public static final String NAME = "org.apache.cassandra.autonomic.layout.FinishKey";
     public static final Serializer serializer = new Serializer();
 
-    private final ClaimStep claim;
-    public final TableId logical;
-    public final ByteBuffer keyBytes;
 
     public FinishKey(UUID actionId, NodeId owner, int expectedStep, TableId logical, ByteBuffer keyBytes, long nowMillis, long leaseMillis)
     {
@@ -57,26 +52,13 @@ public final class FinishKey extends LayoutTransformation
 
     private FinishKey(ClaimStep claim, TableId logical, ByteBuffer keyBytes)
     {
-        this.claim = claim;
-        this.logical = Objects.requireNonNull(logical);
-        this.keyBytes = TableLayout.key(keyBytes);
-    }
-
-    public UUID actionId()
-    {
-        return claim.actionId;
+        super(claim, logical, keyBytes);
     }
 
     @Override
     public String name()
     {
         return NAME;
-    }
-
-    @Override
-    ClaimStep claimStep()
-    {
-        return claim;
     }
 
     @Override
@@ -95,24 +77,9 @@ public final class FinishKey extends LayoutTransformation
     }
 
     @Override
-    public boolean equals(Object o)
+    Object[] details()
     {
-        if (!(o instanceof FinishKey))
-            return false;
-        FinishKey r = (FinishKey) o;
-        return claim.equals(r.claim) && logical.equals(r.logical) && keyBytes.equals(r.keyBytes);
-    }
-
-    @Override
-    public int hashCode()
-    {
-        return Objects.hash(claim, logical, keyBytes);
-    }
-
-    @Override
-    public String toString()
-    {
-        return "FinishKey{" + claim + ' ' + logical + " key=" + ByteBufferUtil.bytesToHex(keyBytes) + '}';
+        return new Object[0];
     }
 
     public static final class Serializer implements AsymmetricMetadataSerializer<Transformation, FinishKey>
@@ -125,26 +92,22 @@ public final class FinishKey extends LayoutTransformation
         public void serialize(Transformation t, DataOutputPlus out, Version version) throws IOException
         {
             FinishKey r = (FinishKey) t;
-            out.writeByte(FORMAT);
-            r.claim.serialize(out);
-            r.logical.serialize(out);
-            writeKey(r.keyBytes, out);
+            r.writeHead(FORMAT, out);
         }
 
         @Override
         public FinishKey deserialize(DataInputPlus in, Version version) throws IOException
         {
             checkFormat(in.readByte(), NAME);
-            ClaimStep claim = ClaimStep.deserialize(in);
-            TableId logical = TableId.deserialize(in);
-            return new FinishKey(claim, logical, readKey(in));
+            Head h = Head.read(in);
+            return new FinishKey(h.claim, h.logical, h.keyBytes);
         }
 
         @Override
         public long serializedSize(Transformation t, Version version)
         {
             FinishKey r = (FinishKey) t;
-            return 1 + ClaimStep.SERIALIZED_SIZE + r.logical.serializedSize() + keySize(r.keyBytes);
+            return r.headSize();
         }
     }
 }

@@ -33,8 +33,13 @@ import org.apache.cassandra.autonomic.analyze.ThresholdDetector;
 import org.apache.cassandra.autonomic.execute.Actuator;
 import org.apache.cassandra.autonomic.execute.MetricVerifier;
 import org.apache.cassandra.autonomic.knowledge.KnowledgeView;
+import org.apache.cassandra.autonomic.monitor.Subject;
+import org.apache.cassandra.autonomic.plan.Action;
+import org.apache.cassandra.autonomic.plan.ActionScope;
+import org.apache.cassandra.autonomic.plan.Plan;
 import org.apache.cassandra.autonomic.plan.Policy;
 import org.apache.cassandra.autonomic.plan.VerifySpec;
+import org.apache.cassandra.utils.TimeUUID;
 
 /**
  * The built-in policies. They are always built when the layer is enabled and do not look at actuator gates: the
@@ -81,6 +86,13 @@ public final class Policies
             return Optional.of(s);
         logger.debug("{}: {} for diagnosis {} ({}) since {}", policy, WAITING_FOR_BASELINE, diagnosis.id, diagnosis.type, s.baselineSinceMillis);
         return Optional.empty();
+    }
+
+    /** A plan of one node-scoped action of {@code actuator} that answers {@code diagnosis}. */
+    static Plan nodePlan(String policy, Diagnosis diagnosis, String actuator, Map<String, String> params, VerifySpec verify, String rationale)
+    {
+        Action action = new Action(TimeUUID.Generator.nextTimeUUID().asUUID(), actuator, ActionScope.NODE, Subject.node(), params, verify);
+        return new Plan(TimeUUID.Generator.nextTimeUUID().asUUID(), diagnosis.id, policy, List.of(action), rationale);
     }
 
     public static List<Policy> build(AutonomicConfig config, Function<String, Actuator> actuators)

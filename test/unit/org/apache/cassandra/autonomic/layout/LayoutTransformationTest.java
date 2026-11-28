@@ -1053,7 +1053,7 @@ public class LayoutTransformationTest
     @Test
     public void replayedCodeDoesNotReadClocksOrConfiguration() throws IOException
     {
-        String[] sources = { "Phase", "KeyState", "TableLayout", "LayoutHeader", "LayoutRegistry", "LayoutRegistryValue", "LayoutTransformation", "ClaimStep", "LayoutValueBase", "Eligibility", "PhysicalTables",
+        String[] sources = { "Phase", "KeyState", "TableLayout", "LayoutHeader", "LayoutRegistry", "LayoutRegistryValue", "LayoutTransformation", "KeyTransformation", "ClaimStep", "Eligibility", "PhysicalTables",
                              "RegisterKey", "AdvanceLayout", "BeginUnsplit", "ReportBackfill", "ReportHints", "RemoveKey", "FinishKey", "RemoveOrphanLayout", "AdoptKey", "ReleaseKey", "NaturalReplicas" };
         String[] forbidden = { "Clock", "currentTimeMillis", "nanoTime", "DatabaseDescriptor", "AutonomicService", "AutonomicConfig",
                                "FBUtilities", "Random", "randomUUID", "TimeUUID", "System.", "ClusterMetadata.current", "ClusterMetadataService",

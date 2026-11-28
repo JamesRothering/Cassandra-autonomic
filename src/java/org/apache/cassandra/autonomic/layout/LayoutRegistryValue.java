@@ -18,11 +18,10 @@
 package org.apache.cassandra.autonomic.layout;
 
 import java.io.IOException;
-import java.util.Objects;
 
+import org.apache.cassandra.autonomic.coord.SetOnceExtensionValue;
 import org.apache.cassandra.io.util.DataInputPlus;
 import org.apache.cassandra.io.util.DataOutputPlus;
-import org.apache.cassandra.tcm.Epoch;
 import org.apache.cassandra.tcm.extensions.ExtensionKey;
 import org.apache.cassandra.tcm.serialization.Version;
 
@@ -32,12 +31,10 @@ import org.apache.cassandra.tcm.serialization.Version;
  * class never renamed, the registry of an initialised value cannot be replaced, and a transformation always puts a
  * new value object because {@code build()} sets the last-modified epoch in place.
  */
-public final class LayoutRegistryValue extends LayoutValueBase<LayoutRegistry>
+public final class LayoutRegistryValue extends SetOnceExtensionValue<LayoutRegistry>
 {
     public static final String ID = "org.apache.cassandra.autonomic.layouts";
     public static final ExtensionKey<LayoutRegistry, LayoutRegistryValue> KEY = new ExtensionKey<>(ID, LayoutRegistryValue.class);
-
-    private volatile LayoutRegistry registry;
 
     /** For deserialization only. */
     public LayoutRegistryValue()
@@ -46,63 +43,24 @@ public final class LayoutRegistryValue extends LayoutValueBase<LayoutRegistry>
 
     public LayoutRegistryValue(LayoutRegistry registry)
     {
-        this.registry = Objects.requireNonNull(registry);
+        super(registry);
     }
 
     @Override
-    public void setValue(LayoutRegistry value)
+    protected void serializeValue(LayoutRegistry value, DataOutputPlus out, Version version) throws IOException
     {
-        if (registry != null)
-            throw new IllegalStateException("The registry of a LayoutRegistryValue is immutable; create a new value");
-        registry = Objects.requireNonNull(value);
+        LayoutRegistry.serialize(value, out, version);
     }
 
     @Override
-    public LayoutRegistry getValue()
+    protected LayoutRegistry deserializeValue(DataInputPlus in, Version version) throws IOException
     {
-        return registry;
+        return LayoutRegistry.deserialize(in, version);
     }
 
     @Override
-    public void serialize(DataOutputPlus out, Version version) throws IOException
+    protected long serializedValueSize(LayoutRegistry value, Version version)
     {
-        LayoutRegistry.serialize(registry, out, version);
-        Epoch.serializer.serialize(lastModified(), out, version);
-    }
-
-    @Override
-    public void deserialize(DataInputPlus in, Version version) throws IOException
-    {
-        setValue(LayoutRegistry.deserialize(in, version));
-        withLastModified(Epoch.serializer.deserialize(in, version));
-    }
-
-    @Override
-    public long serializedSize(Version version)
-    {
-        return LayoutRegistry.serializedSize(registry, version) + Epoch.serializer.serializedSize(lastModified(), version);
-    }
-
-    @Override
-    public boolean equals(Object o)
-    {
-        if (this == o)
-            return true;
-        if (!(o instanceof LayoutRegistryValue))
-            return false;
-        LayoutRegistryValue that = (LayoutRegistryValue) o;
-        return Objects.equals(lastModified(), that.lastModified()) && Objects.equals(registry, that.registry);
-    }
-
-    @Override
-    public int hashCode()
-    {
-        return Objects.hash(lastModified(), registry);
-    }
-
-    @Override
-    public String toString()
-    {
-        return "LayoutRegistryValue{" + registry + " lastModified=" + lastModified() + '}';
+        return LayoutRegistry.serializedSize(value, version);
     }
 }

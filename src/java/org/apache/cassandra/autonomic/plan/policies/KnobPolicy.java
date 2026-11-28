@@ -31,12 +31,9 @@ import org.apache.cassandra.autonomic.knowledge.KnowledgeView;
 import org.apache.cassandra.autonomic.monitor.SignalId;
 import org.apache.cassandra.autonomic.monitor.Subject;
 import org.apache.cassandra.autonomic.monitor.sensors.Signals;
-import org.apache.cassandra.autonomic.plan.Action;
-import org.apache.cassandra.autonomic.plan.ActionScope;
 import org.apache.cassandra.autonomic.plan.Plan;
 import org.apache.cassandra.autonomic.plan.Policy;
 import org.apache.cassandra.autonomic.plan.VerifySpec;
-import org.apache.cassandra.utils.TimeUUID;
 
 /**
  * A policy that answers a diagnosis with one step of the first knob in an ordered list that can still move: it is
@@ -138,11 +135,9 @@ abstract class KnobPolicy implements Policy
             Optional<VerifySpec> verify = Policies.forProblem(verify(diagnosis, knowledge, windows.apply(step.actuator)), diagnosis, knowledge, name);
             if (!verify.isPresent())
                 return Optional.empty();
-            Action action = new Action(TimeUUID.Generator.nextTimeUUID().asUUID(), knob.name(), ActionScope.NODE, NODE,
-                                       KnobActuator.params(target.get(), diagnosis.id.toString()), verify.get());
             String rationale = diagnosis.type + " on " + diagnosis.subject.asString() + ": " + knob.name() + ' '
                                + KnobActuator.format(knob.current()) + " -> " + KnobActuator.format(target.get());
-            return Optional.of(new Plan(TimeUUID.Generator.nextTimeUUID().asUUID(), diagnosis.id, name, List.of(action), rationale));
+            return Optional.of(Policies.nodePlan(name, diagnosis, knob.name(), KnobActuator.params(target.get(), diagnosis.id.toString()), verify.get(), rationale));
         }
         return Optional.empty();
     }
