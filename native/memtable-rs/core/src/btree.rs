@@ -22,6 +22,14 @@
 //! instead of in the tree, and what makes the tree's own memory a handful of
 //! pool chunks.
 //!
+//! Each item is stored with a `u64` *prefix* that the caller derives from its
+//! key such that prefixes order as the keys do wherever they differ (for byte
+//! strings: the first 8 bytes, big-endian, zero-padded). Comparisons look at
+//! the prefixes first and call the caller's function only when they are equal.
+//! Without the prefix every comparison during a descent dereferenced an item
+//! and then its key in another store, which made a lookup 2.5x slower than
+//! std's `BTreeMap` (`docs/spike/rust-memtable-arena.md`, section A.6).
+//!
 //! It is the textbook B-tree of minimum degree [`T`] (Cormen et al., chapter
 //! 18): items in every node, insertion top-down with full nodes split on the
 //! way, so no step ever walks back up. There is no removal: a memtable only
@@ -39,33 +47,47 @@ const MAX_ITEMS: usize = 2 * T - 1;
 const HALF_LEN: u8 = 7;
 const _: () = assert!(HALF_LEN as usize == T - 1);
 
-/// 128 bytes: a length, a leaf flag, 15 items and 16 children.
+/// 248 bytes: 15 prefixes, 15 items, 16 children, a length and a leaf flag.
 #[derive(Clone, Copy, Debug)]
 pub struct Node {
-    len: u8,
-    leaf: bool,
+    prefixes: [u64; MAX_ITEMS],
     items: [u32; MAX_ITEMS],
     children: [u32; MAX_ITEMS + 1],
+    len: u8,
+    leaf: bool,
 }
 
 impl Node {
     fn leaf() -> Self {
         Self {
-            len: 0,
-            leaf: true,
+            prefixes: [0; MAX_ITEMS],
             items: [NIL; MAX_ITEMS],
             children: [NIL; MAX_ITEMS + 1],
+            len: 0,
+            leaf: true,
         }
     }
 
-    fn items(&self) -> &[u32] {
-        &self.items[..usize::from(self.len)]
+    fn len(&self) -> usize {
+        usize::from(self.len)
     }
 
-    /// Where the probe is (`Ok`) or would go (`Err`), given `cmp(item)` =
-    /// `probe.cmp(item)`.
-    fn search(&self, cmp: &mut impl FnMut(u32) -> Ordering) -> Result<usize, usize> {
-        self.items().binary_search_by(|&item| cmp(item).reverse())
+    /// Where the probe is (`Ok`) or would go (`Err`): the probe's `prefix`
+    /// against each item's, then `cmp(item)` = `probe.cmp(item)` on a tie.
+    fn search(&self, prefix: u64, cmp: &mut impl FnMut(u32) -> Ordering) -> Result<usize, usize> {
+        let (mut lo, mut hi) = (0, self.len());
+        while lo < hi {
+            let mid = usize::midpoint(lo, hi);
+            match prefix
+                .cmp(&self.prefixes[mid])
+                .then_with(|| cmp(self.items[mid]))
+            {
+                Ordering::Less => hi = mid,
+                Ordering::Greater => lo = mid + 1,
+                Ordering::Equal => return Ok(mid),
+            }
+        }
+        Err(lo)
     }
 }
 
@@ -82,12 +104,18 @@ impl Default for Tree {
 }
 
 impl Tree {
-    /// The item equal to the probe, given `cmp(item)` = `probe.cmp(item)`.
-    pub fn find(self, nodes: &Pool<Node>, mut cmp: impl FnMut(u32) -> Ordering) -> Option<u32> {
+    /// The item equal to the probe, whose prefix is `prefix`, given
+    /// `cmp(item)` = `probe.cmp(item)` (called only on equal prefixes).
+    pub fn find(
+        self,
+        nodes: &Pool<Node>,
+        prefix: u64,
+        mut cmp: impl FnMut(u32) -> Ordering,
+    ) -> Option<u32> {
         let mut x = self.root;
         while x != NIL {
             let node = nodes.get(x);
-            match node.search(&mut cmp) {
+            match node.search(prefix, &mut cmp) {
                 Ok(i) => return Some(node.items[i]),
                 Err(_) if node.leaf => return None,
                 Err(i) => x = node.children[i],
@@ -96,8 +124,8 @@ impl Tree {
         None
     }
 
-    /// Inserts `item`, which must compare as the probe of `cmp` and must not
-    /// be in the tree yet.
+    /// Inserts `item` with its `prefix`; it must compare as the probe of `cmp`
+    /// and must not be in the tree yet.
     ///
     /// On error the tree is unchanged except for splits, which keep it a
     /// valid tree of the same items.
@@ -114,11 +142,13 @@ impl Tree {
         &mut self,
         nodes: &mut Pool<Node>,
         item: u32,
+        prefix: u64,
         mut cmp: impl FnMut(u32) -> Ordering,
     ) -> Result<(), Full> {
         if self.root == NIL {
             let mut node = Node::leaf();
             node.items[0] = item;
+            node.prefixes[0] = prefix;
             node.len = 1;
             self.root = nodes.push(node)?;
             return Ok(());
@@ -134,7 +164,7 @@ impl Tree {
         let mut x = self.root;
         loop {
             let node = *nodes.get(x);
-            let Err(mut i) = node.search(&mut cmp) else {
+            let Err(mut i) = node.search(prefix, &mut cmp) else {
                 panic!("B-tree insert of an item that is already present");
             };
             if node.leaf {
@@ -142,6 +172,8 @@ impl Tree {
                 let len = usize::from(n.len);
                 n.items.copy_within(i..len, i + 1);
                 n.items[i] = item;
+                n.prefixes.copy_within(i..len, i + 1);
+                n.prefixes[i] = prefix;
                 n.len += 1;
                 return Ok(());
             }
@@ -149,7 +181,8 @@ impl Tree {
             if usize::from(nodes.get(child).len) == MAX_ITEMS {
                 split_child(nodes, x, i)?;
                 // The child's median moved up to position i.
-                if cmp(nodes.get(x).items[i]) == Ordering::Greater {
+                let up = nodes.get(x);
+                if prefix.cmp(&up.prefixes[i]).then_with(|| cmp(up.items[i])) == Ordering::Greater {
                     i += 1;
                 }
             }
@@ -158,12 +191,12 @@ impl Tree {
     }
 
     /// Calls `f` on the items in order, starting at the first item for which
-    /// `is_before` is false, until `f` breaks. `is_before` must be true for a
-    /// prefix of the items in order and false for the rest.
+    /// `is_before(item, prefix)` is false, until `f` breaks. `is_before` must
+    /// be true for a leading run of the items in order and false for the rest.
     pub fn for_each_from<B>(
         self,
         nodes: &Pool<Node>,
-        mut is_before: impl FnMut(u32) -> bool,
+        mut is_before: impl FnMut(u32, u64) -> bool,
         mut f: impl FnMut(u32) -> ControlFlow<B>,
     ) -> ControlFlow<B> {
         if self.root == NIL {
@@ -178,7 +211,7 @@ impl Tree {
         nodes: &Pool<Node>,
         f: impl FnMut(u32) -> ControlFlow<B>,
     ) -> ControlFlow<B> {
-        self.for_each_from(nodes, |_| false, f)
+        self.for_each_from(nodes, |_, _| false, f)
     }
 }
 
@@ -188,11 +221,14 @@ impl Tree {
 fn walk<B>(
     nodes: &Pool<Node>,
     x: u32,
-    is_before: &mut impl FnMut(u32) -> bool,
+    is_before: &mut impl FnMut(u32, u64) -> bool,
     f: &mut impl FnMut(u32) -> ControlFlow<B>,
 ) -> ControlFlow<B> {
     let node = nodes.get(x);
-    let first = node.items().partition_point(|&item| is_before(item));
+    let mut first = 0;
+    while first < node.len() && is_before(node.items[first], node.prefixes[first]) {
+        first += 1;
+    }
     if !node.leaf {
         walk(nodes, node.children[first], is_before, f)?;
     }
@@ -215,6 +251,7 @@ fn split_child(nodes: &mut Pool<Node>, x: u32, i: usize) -> Result<(), Full> {
     let mut z = Node::leaf();
     z.leaf = y.leaf;
     z.items[..T - 1].copy_from_slice(&y.items[T..MAX_ITEMS]);
+    z.prefixes[..T - 1].copy_from_slice(&y.prefixes[T..MAX_ITEMS]);
     if !y.leaf {
         z.children[..T].copy_from_slice(&y.children[T..=MAX_ITEMS]);
     }
@@ -222,6 +259,7 @@ fn split_child(nodes: &mut Pool<Node>, x: u32, i: usize) -> Result<(), Full> {
     let z_index = nodes.push(z)?;
 
     let median = y.items[T - 1];
+    let median_prefix = y.prefixes[T - 1];
     let y_node = nodes.get_mut(y_index);
     y_node.len = HALF_LEN;
     // Clear the moved slots so a stale id can never be read as live.
@@ -236,6 +274,8 @@ fn split_child(nodes: &mut Pool<Node>, x: u32, i: usize) -> Result<(), Full> {
     x_node.children[i + 1] = z_index;
     x_node.items.copy_within(i..len, i + 1);
     x_node.items[i] = median;
+    x_node.prefixes.copy_within(i..len, i + 1);
+    x_node.prefixes[i] = median_prefix;
     x_node.len += 1;
     Ok(())
 }
@@ -245,14 +285,20 @@ mod tests {
     use super::*;
     use std::collections::BTreeSet;
 
-    /// Items are their own keys here: ids are values.
+    /// Items are their own keys here: ids are values. Prefixes are value / 4,
+    /// so that they collide and the full comparison decides ties.
+    fn pre(v: u32) -> u64 {
+        u64::from(v / 4)
+    }
+
     fn insert_all(values: &[u32]) -> (Tree, Pool<Node>, BTreeSet<u32>) {
         let mut tree = Tree::default();
         let mut nodes = Pool::default();
         let mut model = BTreeSet::new();
         for &v in values {
-            if tree.find(&nodes, |item| v.cmp(&item)).is_none() {
-                tree.insert(&mut nodes, v, |item| v.cmp(&item)).unwrap();
+            if tree.find(&nodes, pre(v), |item| v.cmp(&item)).is_none() {
+                tree.insert(&mut nodes, v, pre(v), |item| v.cmp(&item))
+                    .unwrap();
             }
             model.insert(v);
         }
@@ -263,7 +309,7 @@ mod tests {
         let mut out = Vec::new();
         let _ = tree.for_each_from::<()>(
             nodes,
-            |item| item < lower,
+            |item, _| item < lower,
             |item| {
                 out.push(item);
                 ControlFlow::Continue(())
@@ -280,7 +326,7 @@ mod tests {
         let (tree, nodes, model) = insert_all(&values);
         for v in 0..n * 2 {
             assert_eq!(
-                tree.find(&nodes, |item| v.cmp(&item)).is_some(),
+                tree.find(&nodes, pre(v), |item| v.cmp(&item)).is_some(),
                 model.contains(&v)
             );
         }
@@ -296,7 +342,7 @@ mod tests {
         let mut seen = Vec::new();
         let r = tree.for_each_from(
             &nodes,
-            |item| item < 500,
+            |item, prefix| prefix < pre(500) || item < 500,
             |item| {
                 if item == 510 {
                     return ControlFlow::Break(item);
@@ -313,7 +359,7 @@ mod tests {
     fn empty_tree() {
         let tree = Tree::default();
         let nodes = Pool::default();
-        assert!(tree.find(&nodes, |_| Ordering::Equal).is_none());
+        assert!(tree.find(&nodes, 0, |_| Ordering::Equal).is_none());
         assert_eq!(collect_from(tree, &nodes, 0), Vec::<u32>::new());
     }
 }

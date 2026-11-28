@@ -1,0 +1,4 @@
+discard_bench: arena 300000 partitions, 0 writers: walk 186 ms [176-194], drop 18 ms [15-22], owned 129 MiB, n=5
+discard_bench: arena 300000 partitions, 2 writers: walk 203 ms [197-209], drop 105 ms [99-118], owned 129 MiB, n=5
+discard_bench: boxed 300000 partitions, 0 writers: walk 167 ms [162-173], drop 179 ms [158-186], owned 121 MiB, n=5
+discard_bench: boxed 300000 partitions, 2 writers: walk 265 ms [178-306], drop 598 ms [324-738], owned 121 MiB, n=5

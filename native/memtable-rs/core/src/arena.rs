@@ -142,6 +142,35 @@ struct Shard {
     scratch: Vec<StoredCell>,
 }
 
+/// The B-tree prefix of a byte string: its first 8 bytes, big-endian,
+/// zero-padded. Truncating and zero-padding is monotonic, so where two
+/// prefixes differ they order as the strings do ([`crate::btree`]).
+fn key_prefix(key: &[u8]) -> u64 {
+    let mut b = [0u8; 8];
+    let n = key.len().min(8);
+    b[..n].copy_from_slice(&key[..n]);
+    u64::from_be_bytes(b)
+}
+
+/// The row tree prefix: the partition id, then the clustering's first 4
+/// bytes, which orders as [`row_order`] wherever it differs.
+fn row_prefix(partition: u32, clustering: &[u8]) -> u64 {
+    let mut b = [0u8; 4];
+    let n = clustering.len().min(4);
+    b[..n].copy_from_slice(&clustering[..n]);
+    (u64::from(partition) << 32) | u64::from(u32::from_be_bytes(b))
+}
+
+/// Whether an item lies before a bound, from the prefixes when they differ and
+/// from `full` (the exact test) when they are equal.
+fn before_by_prefix(item_prefix: u64, bound_prefix: u64, full: impl FnOnce() -> bool) -> bool {
+    match item_prefix.cmp(&bound_prefix) {
+        Ordering::Less => true,
+        Ordering::Greater => false,
+        Ordering::Equal => full(),
+    }
+}
+
 /// `partition.cmp(other)`, then `clustering.cmp(other's)`: the row tree order.
 fn row_order(bytes: &Region<u8>, row: &RowRec, partition: u32, clustering: &[u8]) -> Ordering {
     partition
@@ -175,7 +204,9 @@ impl Shard {
             partition_tree,
             ..
         } = self;
-        partition_tree.find(nodes, |p| key.cmp(bytes.get(partitions.get(p).key)))
+        partition_tree.find(nodes, key_prefix(key), |p| {
+            key.cmp(bytes.get(partitions.get(p).key))
+        })
     }
 
     fn apply(&mut self, update: PartitionUpdate) -> Result<(), MemtableError> {
@@ -199,7 +230,9 @@ impl Shard {
                 key: span,
                 deletion: DeletionTime::LIVE,
             })?;
-            partition_tree.insert(nodes, p, |q| key[..].cmp(bytes.get(partitions.get(q).key)))?;
+            partition_tree.insert(nodes, p, key_prefix(&key), |q| {
+                key[..].cmp(bytes.get(partitions.get(q).key))
+            })?;
             p
         };
         // `MutableDeletionInfo.add` (`MutableDeletionInfo.java:110-114`).
@@ -226,7 +259,10 @@ impl Shard {
             scratch,
             ..
         } = self;
-        let found = row_tree.find(nodes, |r| row_order(bytes, rows.get(r), p, clustering));
+        let prefix = row_prefix(p, clustering);
+        let found = row_tree.find(nodes, prefix, |r| {
+            row_order(bytes, rows.get(r), p, clustering)
+        });
         let Some(r) = found else {
             scratch.clear();
             for c in update.cells {
@@ -241,7 +277,9 @@ impl Shard {
                 cells: cells.push(scratch)?,
             };
             let r = rows.push(record)?;
-            row_tree.insert(nodes, r, |q| row_order(bytes, rows.get(q), p, clustering))?;
+            row_tree.insert(nodes, r, prefix, |q| {
+                row_order(bytes, rows.get(q), p, clustering)
+            })?;
             return Ok(());
         };
 
@@ -343,9 +381,14 @@ impl Shard {
         let active = partition.deletion;
         let header = begin_partition(out, bytes.get(partition.key), active)?;
         let mut count = 0usize;
+        let start_prefix = row_prefix(p, start);
         let walked = row_tree.for_each_from(
             nodes,
-            |r| row_order(bytes, rows.get(r), p, start) == Ordering::Greater,
+            |r, prefix| {
+                before_by_prefix(prefix, start_prefix, || {
+                    row_order(bytes, rows.get(r), p, start) == Ordering::Greater
+                })
+            },
             |r| {
                 let row = rows.get(r);
                 let clustering = bytes.get(row.clustering);
@@ -820,14 +863,17 @@ impl FlushIter {
             let lower = self.lower.as_ref();
             let upper = self.upper.as_ref();
             let after = &mut self.after;
+            let after_prefix = after_key.map(key_prefix);
+            let lower_prefix = lower.map(|b| key_prefix(&b.key));
+            let key_of = |p: u32| shard.bytes.get(shard.partitions.get(p).key);
             let walked = shard.partition_tree.for_each_from(
                 &shard.nodes,
-                |p| {
-                    let key = shard.bytes.get(shard.partitions.get(p).key);
-                    match after_key {
-                        Some(a) => key <= a,
-                        None => lower.is_some_and(|b| b.excludes_below(key)),
+                |p, prefix| match (after_key, after_prefix, lower, lower_prefix) {
+                    (Some(a), Some(ap), _, _) => before_by_prefix(prefix, ap, || key_of(p) <= a),
+                    (None, _, Some(b), Some(bp)) => {
+                        before_by_prefix(prefix, bp, || b.excludes_below(key_of(p)))
                     }
+                    _ => false,
                 },
                 |p| {
                     let key = shard.bytes.get(shard.partitions.get(p).key);
@@ -870,6 +916,34 @@ mod tests {
         assert_eq!(size_of::<PartitionRec>(), 32);
         assert_eq!(size_of::<RowRec>(), 80);
         assert_eq!(size_of::<StoredCell>(), 40);
-        assert_eq!(size_of::<Node>(), 128);
+        assert_eq!(size_of::<Node>(), 248);
+    }
+
+    #[test]
+    fn prefixes_order_as_the_bytes_where_they_differ() {
+        let keys: [&[u8]; 9] = [
+            b"",
+            b"\0",
+            b"\0\0",
+            b"a",
+            b"a\0",
+            b"ab",
+            b"abcdefgh",
+            b"abcdefgh\0",
+            b"b",
+        ];
+        for a in keys {
+            for b in keys {
+                if key_prefix(a) != key_prefix(b) {
+                    assert_eq!(key_prefix(a).cmp(&key_prefix(b)), a.cmp(b), "{a:?} {b:?}");
+                }
+                for (p, q) in [(1u32, 1u32), (1, 2), (2, 1)] {
+                    let (x, y) = (row_prefix(p, a), row_prefix(q, b));
+                    if x != y {
+                        assert_eq!(x.cmp(&y), (p, a).cmp(&(q, b)), "{p} {a:?} {q} {b:?}");
+                    }
+                }
+            }
+        }
     }
 }

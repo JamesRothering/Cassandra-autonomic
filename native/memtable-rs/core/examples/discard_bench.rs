@@ -154,17 +154,23 @@ impl Store for boxed::Memtable {
     }
 }
 
-fn fill<S: Store>(recs: &[Vec<u8>]) -> Arc<S> {
+/// The filled, frozen memtable and the writer's decode + apply time per update in ns.
+#[allow(clippy::cast_precision_loss)]
+fn fill<S: Store>(recs: &[Vec<u8>]) -> (Arc<S>, f64) {
     let m = Arc::new(S::create());
-    std::thread::scope(|s| {
+    let ns = std::thread::scope(|s| {
         s.spawn(|| {
+            let t0 = Instant::now();
             for r in recs {
                 m.apply(decode_partition(r).expect("valid record"));
             }
-        });
+            t0.elapsed().as_nanos() as f64 / recs.len() as f64
+        })
+        .join()
+        .expect("writer")
     });
     m.freeze();
-    m
+    (m, ns)
 }
 
 /// (walk ms, drop ms) on a separate thread, with `writers` threads writing
@@ -220,10 +226,11 @@ fn median(mut v: Vec<f64>) -> (f64, f64, f64) {
 
 fn run<S: Store>(recs: &[Vec<u8>], load: &[Vec<Vec<u8>>], repeats: usize) {
     for writers in [0usize, 2] {
-        let (mut walks, mut drops) = (Vec::new(), Vec::new());
+        let (mut walks, mut drops, mut applies) = (Vec::new(), Vec::new(), Vec::new());
         let mut owned = 0;
         for _ in 0..repeats {
-            let m = fill::<S>(recs);
+            let (m, apply_ns) = fill::<S>(recs);
+            applies.push(apply_ns);
             owned = m.owned();
             let (w, d) = flush_and_drop(m, writers, load);
             walks.push(w);
@@ -231,8 +238,9 @@ fn run<S: Store>(recs: &[Vec<u8>], load: &[Vec<Vec<u8>>], repeats: usize) {
         }
         let (w, wmin, wmax) = median(walks);
         let (d, dmin, dmax) = median(drops);
+        let (a, amin, amax) = median(applies);
         println!(
-            "discard_bench: {} {} partitions, {} writers: walk {w:.0} ms [{wmin:.0}-{wmax:.0}], drop {d:.0} ms [{dmin:.0}-{dmax:.0}], owned {} MiB, n={repeats}",
+            "discard_bench: {} {} partitions, {} writers: apply {a:.0} ns [{amin:.0}-{amax:.0}], walk {w:.0} ms [{wmin:.0}-{wmax:.0}], drop {d:.0} ms [{dmin:.0}-{dmax:.0}], owned {} MiB, n={repeats}",
             S::NAME,
             recs.len(),
             writers,
