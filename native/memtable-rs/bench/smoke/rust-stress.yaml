@@ -1,0 +1,52 @@
+#
+# Licensed to the Apache Software Foundation (ASF) under one
+# or more contributor license agreements.  See the NOTICE file
+# distributed with this work for additional information
+# regarding copyright ownership.  The ASF licenses this file
+# to you under the Apache License, Version 2.0 (the
+# "License"); you may not use this file except in compliance
+# with the License.  You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+#
+
+# cassandra-stress user profile for the Rust memtable smoke test (smoke-node.sh): a table on memtable = 'rust'
+# with a clustering column, inserts of one to four rows per partition, and point and slice reads.
+keyspace: rust_smoke
+keyspace_definition: |
+  CREATE KEYSPACE rust_smoke WITH replication = {'class': 'SimpleStrategy', 'replication_factor': 1};
+table: kv
+table_definition: |
+  CREATE TABLE kv (
+    pk bigint,
+    ck int,
+    v1 blob,
+    v2 text,
+    PRIMARY KEY (pk, ck)
+  ) WITH memtable = 'rust'
+columnspec:
+  - name: pk
+    population: uniform(1..2M)
+  - name: ck
+    cluster: uniform(1..4)
+  - name: v1
+    size: fixed(64)
+  - name: v2
+    size: uniform(5..30)
+insert:
+  partitions: fixed(1)
+  batchtype: UNLOGGED
+  select: fixed(1)/1
+queries:
+  point:
+    cql: SELECT * FROM kv WHERE pk = ? AND ck = ?
+    fields: samerow
+  partition:
+    cql: SELECT * FROM kv WHERE pk = ? LIMIT 10
+    fields: samerow
