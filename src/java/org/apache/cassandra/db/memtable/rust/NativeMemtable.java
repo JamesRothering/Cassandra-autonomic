@@ -20,8 +20,10 @@ package org.apache.cassandra.db.memtable.rust;
 
 /**
  * The native methods of the Rust memtable spike ({@code native/memtable-rs/jni}). Nothing in Cassandra uses this
- * class unless a caller loads it; the library is loaded from the absolute path in the system property
- * {@value #LIBRARY_PROPERTY} on first use.
+ * class unless a caller loads it. The library is loaded from the absolute path in the system property
+ * {@value #LIBRARY_PROPERTY} when the class is initialised, if the property is set, or by {@link #ensureLoaded}
+ * (which {@link RustBackedMemtable}'s factory calls with its {@code library} parameter); calling a native method
+ * before either throws {@link UnsatisfiedLinkError}.
  * <p>
  * Every {@code long} handle is an opaque id, not a pointer: a stale or unknown handle throws
  * {@link IllegalStateException}. Malformed input throws {@link IllegalArgumentException}; a Rust panic throws
@@ -33,17 +35,47 @@ final class NativeMemtable
 {
     static final String LIBRARY_PROPERTY = "cassandra.rust_memtable.library";
 
+    private static String loaded;
+
     static
     {
         // A spike-only property, deliberately not in CassandraRelevantProperties so that no core file changes.
         String path = System.getProperty(LIBRARY_PROPERTY); // checkstyle: suppress nearby 'blockSystemPropertyUsage'
-        if (path == null)
-            throw new IllegalStateException("Set -D" + LIBRARY_PROPERTY + " to the absolute path of libmemtable_jni.so");
-        System.load(path);
+        if (path != null)
+            ensureLoaded(path);
     }
 
     private NativeMemtable()
     {
+    }
+
+    /**
+     * Loads the library from {@code path} (absolute), or from the system property if {@code path} is null, unless
+     * one is loaded already. Loading a second, different path is refused: the JVM would keep the first.
+     *
+     * @throws IllegalStateException if neither a path nor the property is given, or a different library is loaded
+     * @throws UnsatisfiedLinkError if the library cannot be loaded
+     */
+    static synchronized void ensureLoaded(String path)
+    {
+        if (path == null)
+            path = System.getProperty(LIBRARY_PROPERTY); // checkstyle: suppress nearby 'blockSystemPropertyUsage'
+        if (loaded != null)
+        {
+            if (path != null && !path.equals(loaded))
+                throw new IllegalStateException("The Rust memtable library is already loaded from " + loaded + "; cannot also load " + path);
+            return;
+        }
+        if (path == null)
+            throw new IllegalStateException("Give the Rust memtable library's absolute path in the memtable configuration's 'library' parameter or in -D" + LIBRARY_PROPERTY);
+        System.load(path);
+        loaded = path;
+    }
+
+    /** The path the library was loaded from, or null. */
+    static synchronized String loadedPath()
+    {
+        return loaded;
     }
 
     /**
@@ -74,6 +106,18 @@ final class NativeMemtable
     static native int flushNext(long iterator, byte[] out);
 
     static native void closeFlush(long iterator);
+
+    /**
+     * A scan over the partitions in a key range, read with {@link #flushNext} and closed with {@link #closeFlush}.
+     *
+     * @param request {@code flags:u8 lower_len:i32 lower upper_len:i32 upper} with byte-comparable bounds, a length of
+     *                -1 meaning unbounded; flags: 1 lower bound inclusive, 2 upper bound inclusive, 4 flush (the
+     *                memtable must be frozen)
+     */
+    static native long openScan(long handle, byte[] request, int len);
+
+    /** Consumes the rest of a scan and writes {@code partitions:i64 key_bytes:i64} into {@code out} (16 bytes). */
+    static native int scanCount(long iterator, byte[] out);
 
     /** Live memtables in the high 32 bits, live iterators in the low 32 bits; for leak checks. */
     static native long liveObjects();

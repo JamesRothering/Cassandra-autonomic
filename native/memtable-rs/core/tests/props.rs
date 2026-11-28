@@ -23,7 +23,7 @@ use std::sync::Arc;
 
 use memtable_core::model::{EXPIRED_LIVENESS_TTL, NO_DELETION_TIME, NO_TTL};
 use memtable_core::{
-    Cell, DeletionTime, LivenessInfo, Memtable, PartitionUpdate, Row, RowDeletion, boxed,
+    Cell, DeletionTime, KeyBound, LivenessInfo, Memtable, PartitionUpdate, Row, RowDeletion, boxed,
     decode_partition, decode_partitions, encode_update,
 };
 use proptest::prelude::*;
@@ -370,6 +370,78 @@ proptest! {
             prop_assert_eq!(a, b);
         }
         prop_assert_eq!(flush_bytes(&arena, batch), flush_bytes_boxed(&boxed, batch));
+    }
+}
+
+fn bound() -> impl Strategy<Value = Option<KeyBound>> {
+    proptest::option::of(
+        (key(), any::<bool>()).prop_map(|(key, inclusive)| KeyBound { key, inclusive }),
+    )
+}
+
+fn in_range(key: &[u8], lower: Option<&KeyBound>, upper: Option<&KeyBound>) -> bool {
+    lower.is_none_or(|b| {
+        if b.inclusive {
+            key >= &*b.key
+        } else {
+            key > &*b.key
+        }
+    }) && upper.is_none_or(|b| {
+        if b.inclusive {
+            key <= &*b.key
+        } else {
+            key < &*b.key
+        }
+    })
+}
+
+proptest! {
+    #![proptest_config(config())]
+
+    /// A bounded scan, on a live memtable and as a range flush of the frozen
+    /// one, returns exactly the partitions of a full flush within the bounds,
+    /// and counting them agrees.
+    #[test]
+    fn scans_return_the_partitions_within_bounds(
+        updates in prop::collection::vec(update(), 1..30),
+        lower in bound(),
+        upper in bound(),
+        batch in 1usize..600,
+    ) {
+        let m = Arc::new(Memtable::new(boundaries()).unwrap());
+        for u in updates {
+            m.apply(u).unwrap();
+        }
+        let drain = |mut it: memtable_core::FlushIter| {
+            let mut all = Vec::new();
+            let mut limit = batch;
+            loop {
+                let mut out = Vec::new();
+                let n = it.next_batch(&mut out, limit).unwrap();
+                if n == 0 && !out.is_empty() {
+                    limit = out.len();
+                    continue;
+                }
+                if n == 0 {
+                    return all;
+                }
+                all.extend(decode_partitions(&out).unwrap());
+                limit = batch;
+            }
+        };
+        let live = drain(m.scan(lower.clone(), upper.clone()));
+        let (count, key_bytes) = m.scan(lower.clone(), upper.clone()).count_remaining().unwrap();
+        prop_assert!(m.flush_range(None, None).is_err(), "flush before freeze");
+        let full = flush_all(&m, 1 << 20);
+        let expected: Vec<_> = full
+            .into_iter()
+            .filter(|p| in_range(&p.key, lower.as_ref(), upper.as_ref()))
+            .collect();
+        prop_assert_eq!(&live, &expected);
+        prop_assert_eq!(count, expected.len());
+        prop_assert_eq!(key_bytes, expected.iter().map(|p| p.key.len()).sum::<usize>());
+        let flushed = drain(m.flush_range(lower, upper).unwrap());
+        prop_assert_eq!(flushed, expected);
     }
 }
 

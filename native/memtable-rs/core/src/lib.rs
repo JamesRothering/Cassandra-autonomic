@@ -43,7 +43,7 @@ pub mod model;
 mod region;
 mod rows;
 
-pub use arena::{FlushIter, Memtable, Space};
+pub use arena::{FlushIter, KeyBound, Memtable, Space};
 pub use codec::{DecodeError, PartitionUpdate, decode_partition, decode_partitions, encode_update};
 pub use error::MemtableError;
 pub use model::{Cell, DeletionTime, LivenessInfo, Row, RowDeletion};

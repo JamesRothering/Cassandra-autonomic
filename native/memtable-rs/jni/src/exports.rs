@@ -143,6 +143,31 @@ pub extern "system" fn Java_org_apache_cassandra_db_memtable_rust_NativeMemtable
         .resolve::<ThrowJavaException>()
 }
 
+// SAFETY: signature contract (module docs); Java: `static native long openScan(long handle, byte[] request, int len)`.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_org_apache_cassandra_db_memtable_rust_NativeMemtable_openScan<'l>(
+    mut env: EnvUnowned<'l>,
+    _class: JClass<'l>,
+    handle: jlong,
+    request: JByteArray<'l>,
+    len: jint,
+) -> jlong {
+    env.with_env(|env| bridge::open_scan(env, handle, &request, len))
+        .resolve::<ThrowJavaException>()
+}
+
+// SAFETY: signature contract (module docs); Java: `static native int scanCount(long iterator, byte[] out)`.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_org_apache_cassandra_db_memtable_rust_NativeMemtable_scanCount<'l>(
+    mut env: EnvUnowned<'l>,
+    _class: JClass<'l>,
+    iterator: jlong,
+    out: JByteArray<'l>,
+) -> jint {
+    env.with_env(|env| bridge::scan_count(env, iterator, &out))
+        .resolve::<ThrowJavaException>()
+}
+
 // SAFETY: signature contract (module docs); Java: `static native int flushNext(long iterator, byte[] out)`.
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_org_apache_cassandra_db_memtable_rust_NativeMemtable_flushNext<'l>(

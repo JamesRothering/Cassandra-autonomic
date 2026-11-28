@@ -138,6 +138,12 @@ public final class RustMemtable implements AutoCloseable
         return NativeMemtable.put(handle, out.getData(), out.getLength());
     }
 
+    /** Puts one partition record encoded by the caller ({@link PartitionRecords}); returns the change in owned bytes. */
+    public long putRecord(byte[] record, int length)
+    {
+        return NativeMemtable.put(handle, record, length);
+    }
+
     /** The whole partition as one record, or null if absent. */
     public ByteBuffer read(DecoratedKey key)
     {
@@ -202,6 +208,43 @@ public final class RustMemtable implements AutoCloseable
         return new FlushIterator(NativeMemtable.openFlush(handle));
     }
 
+    private static final int SCAN_LOWER_INCLUSIVE = 1;
+    private static final int SCAN_UPPER_INCLUSIVE = 2;
+    private static final int SCAN_FLUSH = 4;
+
+    /**
+     * The partitions whose byte-comparable keys lie between {@code lower} and {@code upper} (each null for
+     * unbounded), in order. With {@code flush} the memtable must be frozen ({@link #freeze}); without, it may still be
+     * written, and each partition is returned as of some moment during the scan.
+     */
+    public FlushIterator openScan(byte[] lower, boolean lowerInclusive, byte[] upper, boolean upperInclusive, boolean flush)
+    {
+        try (DataOutputBuffer out = new DataOutputBuffer())
+        {
+            out.writeByte((lowerInclusive ? SCAN_LOWER_INCLUSIVE : 0) | (upperInclusive ? SCAN_UPPER_INCLUSIVE : 0) | (flush ? SCAN_FLUSH : 0));
+            writeOptional(out, lower);
+            writeOptional(out, upper);
+            return new FlushIterator(NativeMemtable.openScan(handle, out.getData(), out.getLength()));
+        }
+        catch (IOException e)
+        {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    private static void writeOptional(DataOutputBuffer out, byte[] bytes) throws IOException
+    {
+        if (bytes == null)
+        {
+            out.writeInt(-1);
+        }
+        else
+        {
+            out.writeInt(bytes.length);
+            out.write(bytes);
+        }
+    }
+
     /** Releases Java's reference ("discard"). */
     @Override
     public void close()
@@ -232,6 +275,15 @@ public final class RustMemtable implements AutoCloseable
                     return ByteBuffer.wrap(buffer, 0, n);
                 buffer = new byte[Math.max(-n, buffer.length * 2)];
             }
+        }
+
+        /** Consumes the rest of the walk; returns {partitions, sum of byte-comparable key lengths}. */
+        public long[] countRemaining()
+        {
+            byte[] out = new byte[16];
+            NativeMemtable.scanCount(handle, out);
+            ByteBuffer b = ByteBuffer.wrap(out);
+            return new long[]{ b.getLong(), b.getLong() };
         }
 
         @Override

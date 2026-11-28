@@ -20,7 +20,7 @@
 
 use std::sync::Arc;
 
-use memtable_core::{MemtableError, PartitionUpdate, arena, boxed};
+use memtable_core::{KeyBound, MemtableError, PartitionUpdate, arena, boxed};
 
 /// A memtable as the handle table holds it. Cloning shares it.
 #[derive(Clone, Debug)]
@@ -91,6 +91,22 @@ impl Store {
         }
     }
 
+    /// A bounded scan ([`arena::Memtable::scan`]), or with `flush` a range
+    /// flush ([`arena::Memtable::flush_range`]); `None` for the boxed memtable,
+    /// which does not implement them.
+    pub fn scan(
+        &self,
+        lower: Option<KeyBound>,
+        upper: Option<KeyBound>,
+        flush: bool,
+    ) -> Option<Result<StoreFlush, MemtableError>> {
+        match self {
+            Self::Arena(m) if flush => Some(m.flush_range(lower, upper).map(StoreFlush::Arena)),
+            Self::Arena(m) => Some(Ok(StoreFlush::Arena(m.scan(lower, upper)))),
+            Self::Boxed(_) => None,
+        }
+    }
+
     pub fn flush_iter(&self) -> Result<StoreFlush, MemtableError> {
         match self {
             Self::Arena(m) => m.flush_iter().map(StoreFlush::Arena),
@@ -100,6 +116,14 @@ impl Store {
 }
 
 impl StoreFlush {
+    /// [`arena::FlushIter::count_remaining`]; `None` for the boxed memtable.
+    pub fn count_remaining(&mut self) -> Option<Result<(usize, usize), MemtableError>> {
+        match self {
+            Self::Arena(it) => Some(it.count_remaining()),
+            Self::Boxed(_) => None,
+        }
+    }
+
     pub fn next_batch(
         &mut self,
         out: &mut Vec<u8>,

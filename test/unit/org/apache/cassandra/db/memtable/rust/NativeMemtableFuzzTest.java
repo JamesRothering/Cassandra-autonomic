@@ -63,6 +63,30 @@ public class NativeMemtableFuzzTest
         return out;
     }
 
+    /** {@code flags:u8 lower_len:i32 lower upper_len:i32 upper}, with random flags (some invalid) and bounds. */
+    private static byte[] scanRequest(Random random)
+    {
+        java.nio.ByteBuffer b = java.nio.ByteBuffer.allocate(32);
+        b.put((byte) random.nextInt(random.nextInt(10) == 0 ? 256 : 8));
+        for (int i = 0; i < 2; i++)
+        {
+            if (random.nextBoolean())
+            {
+                b.putInt(-1);
+            }
+            else
+            {
+                byte[] key = new byte[random.nextInt(4)];
+                random.nextBytes(key);
+                b.putInt(key.length).put(key);
+            }
+        }
+        byte[] out = new byte[b.position()];
+        b.flip();
+        b.get(out);
+        return out;
+    }
+
     @Test
     public void randomAndCorruptedInputNeverCrashesArena()
     {
@@ -107,7 +131,7 @@ public class NativeMemtableFuzzTest
             long handle = random.nextInt(50) == 0 ? random.nextLong() : memtable;
             try
             {
-                switch (random.nextInt(10))
+                switch (random.nextInt(12))
                 {
                     case 0:
                         NativeMemtable.read(handle, input, len, out);
@@ -118,6 +142,25 @@ public class NativeMemtableFuzzTest
                         break;
                     case 2:
                         NativeMemtable.flushNext(handle, out);
+                        break;
+                    case 3:
+                        // A scan request from random bytes, or a well-formed one over random bounds.
+                        byte[] request = random.nextBoolean() ? input : scanRequest(random);
+                        long scan = NativeMemtable.openScan(handle, request, random.nextInt(20) == 0 ? len : request.length);
+                        try
+                        {
+                            if (random.nextBoolean())
+                                NativeMemtable.scanCount(scan, random.nextInt(10) == 0 ? new byte[random.nextInt(16)] : new byte[16]);
+                            else
+                                NativeMemtable.flushNext(scan, out);
+                        }
+                        finally
+                        {
+                            NativeMemtable.closeFlush(scan);
+                        }
+                        break;
+                    case 4:
+                        NativeMemtable.scanCount(random.nextLong(), new byte[16]);
                         break;
                     default:
                         NativeMemtable.put(handle, input, len);

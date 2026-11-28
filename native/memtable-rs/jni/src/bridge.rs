@@ -29,7 +29,7 @@
 use jni::Env;
 use jni::objects::JByteArray;
 use jni::sys::{jint, jlong};
-use memtable_core::decode_partition;
+use memtable_core::{KeyBound, decode_partition};
 
 use crate::error::BoundaryError;
 use crate::handles::HANDLES;
@@ -65,6 +65,15 @@ fn copy_out(env: &Env<'_>, array: &JByteArray<'_>, data: &[u8]) -> Result<jint> 
 struct Request<'a>(&'a [u8]);
 
 impl<'a> Request<'a> {
+    fn u8(&mut self) -> Result<u8> {
+        let (head, tail) = self
+            .0
+            .split_first()
+            .ok_or(BoundaryError::BadArgument("request truncated"))?;
+        self.0 = tail;
+        Ok(*head)
+    }
+
     fn u32(&mut self) -> Result<u32> {
         let (head, tail) = self
             .0
@@ -180,6 +189,69 @@ pub fn freeze(handle: jlong) -> Result<()> {
 pub fn open_flush(handle: jlong) -> Result<jlong> {
     let it = HANDLES.with_memtable(handle, |m| Ok(m.flush_iter()?))?;
     Ok(HANDLES.insert_iterator(it))
+}
+
+/// Flags of a scan request.
+const SCAN_LOWER_INCLUSIVE: u8 = 1;
+const SCAN_UPPER_INCLUSIVE: u8 = 2;
+/// The scan is a flush: the memtable must be frozen.
+const SCAN_FLUSH: u8 = 4;
+
+/// `openScan(long handle, byte[] request, int len)`: the request is
+/// `flags:u8 lower_len:i32 lower upper_len:i32 upper`, a length of `-1`
+/// meaning unbounded. Returns an iterator handle read with `flushNext` and
+/// closed with `closeFlush`. Only the arena memtable supports scans.
+pub fn open_scan(
+    env: &Env<'_>,
+    handle: jlong,
+    request: &JByteArray<'_>,
+    len: jint,
+) -> Result<jlong> {
+    let buf = copy_in(env, request, len)?;
+    let mut req = Request(&buf);
+    let flags = req.u8()?;
+    if flags & !(SCAN_LOWER_INCLUSIVE | SCAN_UPPER_INCLUSIVE | SCAN_FLUSH) != 0 {
+        return Err(BoundaryError::BadArgument("unknown scan flags"));
+    }
+    let lower = req.optional_bytes()?.map(|key| KeyBound {
+        key: key.into(),
+        inclusive: flags & SCAN_LOWER_INCLUSIVE != 0,
+    });
+    let upper = req.optional_bytes()?.map(|key| KeyBound {
+        key: key.into(),
+        inclusive: flags & SCAN_UPPER_INCLUSIVE != 0,
+    });
+    req.finish()?;
+    let flush = flags & SCAN_FLUSH != 0;
+    let it = HANDLES.with_memtable(handle, |m| {
+        m.scan(lower, upper, flush)
+            .ok_or(BoundaryError::BadArgument("scans need the arena memtable"))?
+            .map_err(BoundaryError::from)
+    })?;
+    Ok(HANDLES.insert_iterator(it))
+}
+
+/// `scanCount(long iterator, byte[] out)`: consumes the rest of the scan and
+/// writes `partitions:i64 key_bytes:i64` (big-endian) into `out`, which must
+/// hold 16 bytes. Returns 16.
+pub fn scan_count(env: &Env<'_>, iterator: jlong, out: &JByteArray<'_>) -> Result<jint> {
+    let it = HANDLES.iterator(iterator)?;
+    let mut it = it
+        .lock()
+        .map_err(|_| memtable_core::MemtableError::Poisoned)?;
+    let (count, key_bytes) = it
+        .count_remaining()
+        .ok_or(BoundaryError::BadArgument("scans need the arena memtable"))??;
+    let mut result = [0u8; 16];
+    let to_long = |n: usize| i64::try_from(n).map_err(|_| BoundaryError::BadArgument("count"));
+    result[..8].copy_from_slice(&to_long(count)?.to_be_bytes());
+    result[8..].copy_from_slice(&to_long(key_bytes)?.to_be_bytes());
+    if out.len(env)? < result.len() {
+        return Err(BoundaryError::BadArgument(
+            "scanCount needs a 16-byte array",
+        ));
+    }
+    copy_out(env, out, &result)
 }
 
 /// Fills `out` with whole partition records (see the module's output

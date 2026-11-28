@@ -628,6 +628,20 @@ impl Memtable {
     /// # Errors
     /// [`MemtableError::NotFrozen`] unless [`Memtable::freeze`] has returned.
     pub fn flush_iter(self: &Arc<Self>) -> Result<FlushIter, MemtableError> {
+        self.flush_range(None, None)
+    }
+
+    /// Like [`Memtable::flush_iter`], restricted to the keys between `lower`
+    /// and `upper` (`None`: unbounded); Cassandra flushes a memtable in key
+    /// ranges when it has several data directories (`getFlushSet(from, to)`).
+    ///
+    /// # Errors
+    /// [`MemtableError::NotFrozen`] unless [`Memtable::freeze`] has returned.
+    pub fn flush_range(
+        self: &Arc<Self>,
+        lower: Option<KeyBound>,
+        upper: Option<KeyBound>,
+    ) -> Result<FlushIter, MemtableError> {
         let last = self.shards.len() - 1;
         let frozen = self.shards[last]
             .lock
@@ -637,11 +651,29 @@ impl Memtable {
         if !frozen {
             return Err(MemtableError::NotFrozen);
         }
-        Ok(FlushIter {
+        Ok(self.scan(lower, upper))
+    }
+
+    /// The partitions between `lower` and `upper` in key order, on a memtable
+    /// that may still be written (a range read). Each batch reads its shard
+    /// under the read lock and the iterator re-finds its place by key, so
+    /// every partition is returned as of some moment during the scan, and a
+    /// partition inserted during the scan may or may not be seen: the same
+    /// guarantee as a scan of Cassandra's concurrent skip list.
+    #[must_use]
+    pub fn scan(self: &Arc<Self>, lower: Option<KeyBound>, upper: Option<KeyBound>) -> FlushIter {
+        let shard = lower.as_ref().map_or(0, |b| self.shard_of(&b.key));
+        let end_shard = upper
+            .as_ref()
+            .map_or(self.shards.len() - 1, |b| self.shard_of(&b.key));
+        FlushIter {
             memtable: Arc::clone(self),
-            shard: 0,
+            shard,
+            end_shard,
             after: None,
-        })
+            lower,
+            upper,
+        }
     }
 
     /// Recomputes the owned-bytes figure from the shards; for tests of the
@@ -675,19 +707,53 @@ impl Memtable {
     }
 }
 
-/// An ordered walk over a frozen memtable, emitting partition records.
+/// One end of a key range.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct KeyBound {
+    pub key: Box<[u8]>,
+    pub inclusive: bool,
+}
+
+impl KeyBound {
+    /// Whether `key` lies before this bound taken as a lower bound.
+    fn excludes_below(&self, key: &[u8]) -> bool {
+        if self.inclusive {
+            key < &*self.key
+        } else {
+            key <= &*self.key
+        }
+    }
+
+    /// Whether `key` lies beyond this bound taken as an upper bound.
+    fn excludes_above(&self, key: &[u8]) -> bool {
+        if self.inclusive {
+            key > &*self.key
+        } else {
+            key >= &*self.key
+        }
+    }
+}
+
+/// An ordered walk over a memtable's partitions in a key range, emitting
+/// partition records ([`Memtable::flush_iter`], [`Memtable::scan`]).
 #[derive(Debug)]
 pub struct FlushIter {
     memtable: Arc<Memtable>,
     shard: usize,
-    /// The last partition emitted from `shard`, if any. Ids are stable
-    /// because a frozen memtable never changes.
+    /// The last shard that can hold keys within `upper`.
+    end_shard: usize,
+    /// The last partition emitted from `shard`, if any. Partition ids are
+    /// stable: partitions are never moved or removed.
     after: Option<u32>,
+    lower: Option<KeyBound>,
+    upper: Option<KeyBound>,
 }
 
 /// Why a batch walk stopped early.
 enum Stop {
     BatchFull,
+    /// Past the upper bound: the scan is over.
+    End,
     Error(TooLarge),
 }
 
@@ -705,29 +771,71 @@ impl FlushIter {
     ) -> Result<usize, MemtableError> {
         let start_len = out.len();
         let mut count = 0;
-        while self.shard < self.memtable.shards.len() {
+        self.walk(|shard, p, _key| {
+            let mark = out.len();
+            if let Err(e) = shard.encode(out, p, &[], None) {
+                out.truncate(mark);
+                return ControlFlow::Break(Stop::Error(e));
+            }
+            if out.len() - start_len > max_bytes {
+                if count > 0 {
+                    out.truncate(mark);
+                }
+                return ControlFlow::Break(Stop::BatchFull);
+            }
+            count += 1;
+            ControlFlow::Continue(())
+        })?;
+        Ok(count)
+    }
+
+    /// Consumes the rest of the walk and returns the number of partitions and
+    /// the sum of their key lengths (encoded), without encoding any rows.
+    ///
+    /// # Errors
+    /// [`MemtableError::Poisoned`].
+    pub fn count_remaining(&mut self) -> Result<(usize, usize), MemtableError> {
+        let (mut count, mut key_bytes) = (0usize, 0usize);
+        self.walk(|_, _, key| {
+            count += 1;
+            key_bytes += key.len();
+            ControlFlow::Continue(())
+        })?;
+        Ok((count, key_bytes))
+    }
+
+    /// Calls `visit(shard, partition, key)` on each partition from the
+    /// current position on, until it breaks with [`Stop::BatchFull`] (the
+    /// partition it broke on is not consumed), the range ends or an error.
+    /// `visit` returning `Continue` consumes the partition.
+    fn walk(
+        &mut self,
+        mut visit: impl FnMut(&Shard, u32, &[u8]) -> ControlFlow<Stop>,
+    ) -> Result<(), MemtableError> {
+        while self.shard <= self.end_shard {
             let shard = self.memtable.read_shard(self.shard)?;
             let after_key = self
                 .after
                 .map(|a| shard.bytes.get(shard.partitions.get(a).key));
+            let lower = self.lower.as_ref();
+            let upper = self.upper.as_ref();
             let after = &mut self.after;
             let walked = shard.partition_tree.for_each_from(
                 &shard.nodes,
-                |p| after_key.is_some_and(|a| shard.bytes.get(shard.partitions.get(p).key) <= a),
                 |p| {
-                    let mark = out.len();
-                    if let Err(e) = shard.encode(out, p, &[], None) {
-                        out.truncate(mark);
-                        return ControlFlow::Break(Stop::Error(e));
+                    let key = shard.bytes.get(shard.partitions.get(p).key);
+                    match after_key {
+                        Some(a) => key <= a,
+                        None => lower.is_some_and(|b| b.excludes_below(key)),
                     }
-                    if out.len() - start_len > max_bytes {
-                        if count > 0 {
-                            out.truncate(mark);
-                        }
-                        return ControlFlow::Break(Stop::BatchFull);
+                },
+                |p| {
+                    let key = shard.bytes.get(shard.partitions.get(p).key);
+                    if upper.is_some_and(|b| b.excludes_above(key)) {
+                        return ControlFlow::Break(Stop::End);
                     }
+                    visit(&shard, p, key)?;
                     *after = Some(p);
-                    count += 1;
                     ControlFlow::Continue(())
                 },
             );
@@ -737,10 +845,31 @@ impl FlushIter {
                     self.shard += 1;
                     self.after = None;
                 }
-                ControlFlow::Break(Stop::BatchFull) => return Ok(count),
+                ControlFlow::Break(Stop::BatchFull) => return Ok(()),
+                ControlFlow::Break(Stop::End) => {
+                    drop(shard);
+                    self.shard = self.end_shard + 1;
+                    return Ok(());
+                }
                 ControlFlow::Break(Stop::Error(e)) => return Err(e.into()),
             }
         }
-        Ok(count)
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::mem::size_of;
+
+    /// The per-item costs `docs/spike/rust-memtable-arena.md` quotes.
+    #[test]
+    fn record_sizes() {
+        assert_eq!(size_of::<Span>(), 12);
+        assert_eq!(size_of::<PartitionRec>(), 32);
+        assert_eq!(size_of::<RowRec>(), 80);
+        assert_eq!(size_of::<StoredCell>(), 40);
+        assert_eq!(size_of::<Node>(), 128);
     }
 }
