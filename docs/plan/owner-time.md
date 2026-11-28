@@ -48,5 +48,6 @@ Started 2026-11-28 at the owner's request, so that sprint 2's assessment counts 
 | Sat 11-28 | ? | ? | ? | review | owner came by during the usage-limit stop (asked to price EC2, why the spikes stopped, the decisions); left "until the reset at 11:00"; times not seen by me | owner to give the minutes |
 | Sat 11-28 | 12:38 | 12:45 | 7 | review | questions on spike 2 (Clippy, figures against Cassandra's memtables, overwrite waste, opt-in, the write-path hook, decode cost, GC rerun); /BTW vs /btw | minutes given by the owner ("about 7 minutes"); end at the message, start derived [20:38-20:45 UTC] |
 | Sat 11-28 | 12:56 | 13:03 | 7 | design | spike 2 figures; overwrite waste; feasibility of the missing data model; ruled: Rust toolchain accepted, no upstream intent; Rust beyond JNI; GC rerun later | minutes given by the owner ("about 7 minutes"); end at the message, start derived |
+| Sat 11-28 | ? | 13:08 | 2? | design | direction: the fork ultimately moves to full Rust with Lean proofs of crucial parts; measurement held until the decisions are worked through | estimated (short message, no minutes given); owner to confirm |
 
 **Sprint 2 so far (counted):** about 2 h 45 min (23 min review, 142 min design), plus the unseen visit.
