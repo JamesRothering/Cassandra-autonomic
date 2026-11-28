@@ -51,5 +51,6 @@ Started 2026-11-28 at the owner's request, so that sprint 2's assessment counts 
 | Sat 11-28 | 13:06 | 13:08 | 2 | design | direction: the fork ultimately moves to full Rust with Lean proofs of crucial parts; measurement held until the decisions are worked through | estimated (short message, no minutes given) |
 | Sat 11-28 | 13:15 | 13:22 | 7 | design | decisions list round 1: stories for the missing features, yaml switch for Rust, answers to 1-10 | minutes given by the owner; end at the message, start derived |
 | Sat 11-28 | 13:36 | 13:51 | 15 | design | decisions list round 2: snitch as input, 1 accepted (3 nodes), 4 decided, PIT, simulated nodes for 6-9, package cycles, reset dropped | minutes given by the owner; end at the message, start derived |
+| Sat 11-28 | ? | 14:08 | ? | design | decisions round 3: gauntlet origin, new verdict labels accepted, 9-node test asked, 8 accepted; then "I'm stepping away" | end at the message; minutes to be given by the owner |
 
 **Sprint 2 so far (counted):** about 3 h 09 min (23 min review, 166 min design), plus the unseen visit.
