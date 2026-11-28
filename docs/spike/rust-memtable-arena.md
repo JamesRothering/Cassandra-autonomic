@@ -185,6 +185,10 @@ debug library, and under AddressSanitizer:
 | `addingAColumnKeepsStoredCellsInTheirColumns` | Write, `ALTER TABLE ADD a` (sorts before the existing columns), write the new column, read old and new rows; `ALTER TABLE DROP v1`; flush; identical to the twin throughout. |
 | `memoryIsAccountedAndReleasedByFlush` | 2,000 rows of 1,000-byte values: the allocator owns between 2 and 4 MB, 100 partitions, live data size at least 2 MB; after the flush the old memtable's allocator returns to 0. |
 
+`RustBackedMemtableOffheapTest` reruns all seven with `memtable_allocation_type: offheap_objects` (enforced off-heap
+sub-pool) plus `nativeBytesAreRecordedOffHeap` (1 MB of values written: the allocator owns them off heap and nothing on
+heap): 8 cases, passed.
+
 **Cassandra's own `MemtableQuickTest`** now also runs `test_rust` when `-Dcassandra.rust_memtable.library` is given
 (unchanged otherwise): 180,000 row writes (45,000 partitions x 4 rows), 5,000 partition and 5,000 row deletions, reads of every partition, full
 scans before and after a flush with UCS `base_shard_count: 4` (so the flush is split into key ranges through
