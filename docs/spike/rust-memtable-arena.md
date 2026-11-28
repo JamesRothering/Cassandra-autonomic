@@ -95,8 +95,8 @@ Every row below was run on this branch on 2026-11-28 and passed unless it says o
 | `RustMemtableDifferentialTest` (against Cassandra's `SkipListMemtable` and `TrieMemtable`), arena kind, `-Xcheck:jni` | Default run (40 x 400): ~9,500 puts, ~6,150 reads, ~370 flushes, identical, with the release **and** the debug library. Long run (600 x 1,000, release): 360,019 puts, 228,096 reads (196,434 hits), 12,485 flushes, identical for both Java memtables. The one `-Xcheck:jni` warning is JNA's own library load during Cassandra start-up (stack in `com.sun.jna.Native.<clinit>`), as in spike 1. |
 | Boundary fuzz (`bench/fuzz-boundary.sh`, 1,000,000 calls per kind, debug library, `-Xcheck:jni`), now including `openScan`/`scanCount` and the `kind` field | arena: 190,748 accepted, 809,252 rejected; boxed: 174,151 accepted, 825,849 rejected; no crash, no other exception, no JNI warning, no leaked native object, memtables still flushed ~13 MB afterwards. |
 | `cargo clippy --all-targets -- -D warnings -W clippy::pedantic` (also with `--features memtable-jni/mimalloc`), `cargo fmt --check` | Clean, with no lint allowed in library code. |
-| Miri | <!-- MIRI --> |
-| AddressSanitizer | <!-- ASAN --> |
+| Miri (`cargo +nightly miri test -p memtable-core`; `-p memtable-jni handles`) | core: 19 unit tests (B-tree at 300 inserts, regions at 300 slices and 2,000 pool items under Miri) and 13 properties at 4 cases each, including `arena_and_boxed_agree`, the scan property and the 4-thread concurrent test; the accounting test is ignored under Miri as before. jni: 4 handle-table tests over both kinds. No undefined behaviour reported. (Run on the commit before the `HALF_LEN` constant replaced two casts in `btree.rs`; that change was then checked by the native unit tests and clippy.) |
+| AddressSanitizer (`bench/asan.sh`, now also running `RustBackedMemtableTest`) | Fuzz 200,000 calls per kind, the differential test (6 cases) and the CQL test (7 cases) passed with no ASan report. The runtime was active (`verbosity=1` prints its root-region messages; the library imports 12 `__asan_report_*` symbols). Limits as in spike 1: the JVM itself is not instrumented, leak detection is off, GCC's runtime rather than LLVM's. |
 
 
 ### A.5 Measurements
@@ -170,7 +170,29 @@ overstates after overwrites).
 
 ### B.4 Tests
 
-<!-- B_TESTS -->
+`RustBackedMemtableTest` (CQLTester, Murmur3, `memtable = 'test_rust'` from `test/conf/cassandra.yaml`, 4 shards).
+Every data test writes the same statements to a twin table on the default memtable and compares the hex of every
+selected value, including `writetime()`. 7 cases, all passing with the release library under `-Xcheck:jni`, with the
+debug library, and under AddressSanitizer:
+
+| Case | What it covers |
+|------|----------------|
+| `crudFlushAndReadBack` | INSERT/UPDATE (row liveness vs none), TTL, cell/row/partition deletions, losing and winning overwrites; full scan, point reads, reversed order, slices, `IN`, `LIMIT`, token ranges, `DISTINCT`, `count(*)`; flush to an sstable (1 sstable, memtable clean afterwards), reads merging the new memtable with it, a second flush and a major compaction; TTL 1 expiring in the memtable; `TRUNCATE`. |
+| `randomOperationsMatchTheDefaultMemtable` | 3,000 random statements over 4 partitions x 16 rows with 8 timestamps (so the tie rules decide): inserts, updates with and without TTL, cell/row/partition deletions, unlogged batches, flushes of either table on its own; every 500 operations a full comparison including paging (page sizes 2 and 3 through the native protocol). Seeds 236964736116089, 237415964732724, 237707784069358, 242626215407614 (debug lib), 243773905705237 (ASan): identical. |
+| `commitLogReplayRestoresTheMemtable` | 200 writes and deletions, `clearUnsafe` (drop the memtable unflushed), commit log replay into a new Rust memtable: identical to before and to the twin. |
+| `unsupportedTablesAreRefused` | `CREATE TABLE` with a static column, `list`, `map`, `counter` refused with a message naming the Rust memtable; frozen collections accepted and readable; `ALTER TABLE ... WITH memtable = 'test_rust'` of a table with a static column refused (this found the missing validation in `ALTER ... WITH`); `ALTER TABLE ADD` of a static or `set` column refused, memtable unchanged. |
+| `unsupportedWritesAreRefusedBeforeTheCommitLog` | Two range deletions refused, data unchanged; then the memtable is dropped and the commit log replayed: the replay succeeds and returns exactly the accepted writes, which it could not if a refused write had been logged (`CommitLogReplayer.blockForWrites` rethrows). `CREATE INDEX` on the table is refused. (A first version compared commit-log positions and failed by 8 bytes: the periodic sync's marker, not the write.) |
+| `addingAColumnKeepsStoredCellsInTheirColumns` | Write, `ALTER TABLE ADD a` (sorts before the existing columns), write the new column, read old and new rows; `ALTER TABLE DROP v1`; flush; identical to the twin throughout. |
+| `memoryIsAccountedAndReleasedByFlush` | 2,000 rows of 1,000-byte values: the allocator owns between 2 and 4 MB, 100 partitions, live data size at least 2 MB; after the flush the old memtable's allocator returns to 0. |
+
+**Cassandra's own `MemtableQuickTest`** now also runs `test_rust` when `-Dcassandra.rust_memtable.library` is given
+(unchanged otherwise): 180,000 row writes (45,000 partitions x 4 rows), 5,000 partition and 5,000 row deletions, reads of every partition, full
+scans before and after a flush with UCS `base_shard_count: 4` (so the flush is split into key ranges through
+`getFlushSet(from, to)`), and the sstables' key counts against the estimator. `testMemtable[test_rust]` passed in
+34 s (trie 32 s, skiplist 85 s in the same run; one run, not a benchmark).
+
+The spike-1 tests still pass against the arena (section A.4).
+
 
 ### B.5 Smoke run on a real node
 
