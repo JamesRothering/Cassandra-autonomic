@@ -621,6 +621,7 @@ public class TableMetadata implements SchemaElement
         validateTableName();
 
         params.validate();
+        params.memtable.factory().validateTable(this);
 
         if (partitionKeyColumns.stream().anyMatch(c -> c.type.isCounter()))
             except("PRIMARY KEY columns cannot contain counters");

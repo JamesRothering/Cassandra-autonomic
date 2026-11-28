@@ -466,6 +466,11 @@ public class Keyspace
         if (TEST_FAIL_WRITES && getMetadata().name.equals(TEST_FAIL_WRITES_KS))
             throw new RuntimeException("Testing write failures");
 
+        // Before any lock is taken and before beginWrite appends to the commit log: a memtable that cannot hold an
+        // update refuses it here (Memtable.Factory.validateUpdate; the default accepts everything).
+        for (PartitionUpdate upd : mutation.getPartitionUpdates())
+            upd.metadata().params.memtable.factory().validateUpdate(upd);
+
         Lock[] locks = null;
 
         boolean requiresViewUpdate = updateIndexes && viewManager.updatesAffectView(mutation, false);
