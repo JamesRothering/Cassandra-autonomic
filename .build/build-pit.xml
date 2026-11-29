@@ -1,0 +1,211 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!--
+  ~ Licensed to the Apache Software Foundation (ASF) under one
+  ~ or more contributor license agreements.  See the NOTICE file
+  ~ distributed with this work for additional information
+  ~ regarding copyright ownership.  The ASF licenses this file
+  ~ to you under the Apache License, Version 2.0 (the
+  ~ "License"); you may not use this file except in compliance
+  ~ with the License.  You may obtain a copy of the License at
+  ~
+  ~     http://www.apache.org/licenses/LICENSE-2.0
+  ~
+  ~ Unless required by applicable law or agreed to in writing, software
+  ~ distributed under the License is distributed on an "AS IS" BASIS,
+  ~ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+  ~ See the License for the specific language governing permissions and
+  ~ limitations under the License.
+  -->
+<!--
+  Mutation testing of the autonomic layer with PIT (https://pitest.org), a test-only tool.
+
+    ant -Dno-build-accord=true pit-resolve       fetch and verify the PIT jars into build/pit-lib (not lib/)
+    ant -Dno-build-accord=true mutation-test     run PIT; reports go to build/pit/report
+
+  Properties that can be overridden with -D:
+    pit.targetClasses   classes to mutate (default org.apache.cassandra.autonomic.*)
+    pit.targetTests     comma separated test classes or globs (default: the unit tests that exercise the layer)
+    pit.tests.filter    Ant glob that restricts the default test set, e.g. **/analyze/**
+    pit.threads         parallel mutation JVMs (default 3)
+    pit.mutators        mutator group (default DEFAULTS)
+    pit.timeoutFactor / pit.timeoutConst   per-test timeout = baseline * factor + constant (ms)
+    pit.maxmemory       -Xmx of the mutation test JVMs (default 1024m)
+
+  Incremental analysis (historyInputLocation) is not offered: PIT 1.30.2 open source throws "History has been
+  enabled but no history plugin has been installed" (ErroringHistoryFactory); the history plugin is a commercial
+  Arcmutate add-on. A full run is therefore always from scratch.
+-->
+<project basedir="." name="apache-cassandra-pit-tasks" xmlns:if="ant:if" xmlns:unless="ant:unless">
+    <property name="pit.version" value="1.30.2"/>
+    <property name="pit.lib.dir" value="${build.dir}/pit-lib"/>
+    <property name="pit.dir" value="${build.dir}/pit"/>
+    <property name="pit.report.dir" value="${pit.dir}/report"/>
+    <property name="pit.maven.repo" value="https://repo1.maven.org/maven2"/>
+    <property name="pit.targetClasses" value="org.apache.cassandra.autonomic.*"/>
+    <property name="pit.threads" value="3"/>
+    <property name="pit.tests.filter" value="**/*Test.java"/>
+    <property name="pit.formats" value="XML,HTML"/>
+    <property name="pit.verbose" value="false"/>
+    <property name="pit.mutators" value="DEFAULTS"/>
+    <property name="pit.timeoutFactor" value="3.0"/>
+    <property name="pit.timeoutConst" value="10000"/>
+    <property name="pit.maxmemory" value="1024m"/>
+    <property name="pit.avoidCallsTo" value="org.slf4j,org.slf4j.Logger,java.util.logging"/>
+
+    <!-- Download one jar from Maven Central and verify it against Central's published checksum (SHA-256 where Central has one, else SHA-1). -->
+    <macrodef name="pit-fetch">
+        <attribute name="group"/>
+        <attribute name="artifact"/>
+        <attribute name="version"/>
+        <attribute name="algorithm" default="SHA-256"/>
+        <attribute name="ext" default=".sha256"/>
+        <sequential>
+            <local name="pit.url"/>
+            <local name="pit.jar"/>
+            <local name="pit.ok"/>
+            <property name="pit.url" value="${pit.maven.repo}/@{group}/@{artifact}/@{version}/@{artifact}-@{version}.jar"/>
+            <property name="pit.jar" value="${pit.lib.dir}/@{artifact}-@{version}.jar"/>
+            <get src="${pit.url}" dest="${pit.jar}" skipexisting="true"/>
+            <get src="${pit.url}@{ext}" dest="${pit.jar}@{ext}" skipexisting="true"/>
+            <checksum file="${pit.jar}" algorithm="@{algorithm}" fileext="@{ext}" verifyproperty="pit.ok"/>
+            <fail message="Checksum mismatch for ${pit.jar}; delete it and retry">
+                <condition><not><equals arg1="${pit.ok}" arg2="true"/></not></condition>
+            </fail>
+            <echo level="info">verified ${pit.jar}</echo>
+        </sequential>
+    </macrodef>
+
+    <target name="pit-resolve" description="Fetch and checksum-verify the PIT jars into build/pit-lib">
+        <mkdir dir="${pit.lib.dir}"/>
+        <pit-fetch group="org/pitest" artifact="pitest" version="${pit.version}"/>
+        <pit-fetch group="org/pitest" artifact="pitest-entry" version="${pit.version}"/>
+        <pit-fetch group="org/pitest" artifact="pitest-command-line" version="${pit.version}"/>
+        <pit-fetch group="org/pitest" artifact="pitest-html-report" version="${pit.version}"/>
+        <pit-fetch group="org/pitest" artifact="pitest-ant" version="${pit.version}"/>
+        <pit-fetch group="org/apache/commons" artifact="commons-text" version="1.14.0" algorithm="SHA-1" ext=".sha1"/>
+        <pit-fetch group="org/apache/commons" artifact="commons-lang3" version="3.18.0" algorithm="SHA-1" ext=".sha1"/>
+    </target>
+
+    <fileset id="pit.tests.fileset" dir="${test.unit.src}">
+        <include name="org/apache/cassandra/autonomic/**/*Test.java"/>
+        <exclude name="**/Abstract*Test.java"/>
+        <include name="org/apache/cassandra/config/DatabaseDescriptorRefTest.java"/>
+        <include name="org/apache/cassandra/tools/nodetool/AutonomicCommandsTest.java"/>
+        <filename name="${pit.tests.filter}"/>
+    </fileset>
+    <!-- The unit tests that exercise the layer: every non-abstract *Test under test/unit/.../autonomic plus
+         the two other unit tests that reference the package. -->
+    <target name="_pit-tests" unless="pit.targetTests">
+        <!-- one test class when -Dpit.testfile=<path to a test .java> is given (used by mutation-test-isolated),
+             otherwise the whole set above -->
+        <pathconvert property="pit.targetTests" pathsep="," unless:set="pit.testfile">
+            <fileset refid="pit.tests.fileset"/>
+            <chainedmapper>
+                <regexpmapper from="^.*/test/unit/(.*)\.java$$" to="\1"/>
+                <filtermapper><replacestring from="/" to="."/></filtermapper>
+            </chainedmapper>
+        </pathconvert>
+        <pathconvert property="pit.targetTests" pathsep="," if:set="pit.testfile">
+            <path><pathelement location="${pit.testfile}"/></path>
+            <chainedmapper>
+                <regexpmapper from="^.*/test/unit/(.*)\.java$$" to="\1"/>
+                <filtermapper><replacestring from="/" to="."/></filtermapper>
+            </chainedmapper>
+        </pathconvert>
+    </target>
+
+    <!-- Cassandra unit tests that start the server (CQLTester, ServerTestUtils) or assert on a fresh
+         DatabaseDescriptor cannot share one JVM: PIT's coverage run puts all selected tests in one JVM, where
+         they fail with "daemonInitialization() already called" and "InstanceAlreadyExistsException". This target
+         therefore runs one PIT run per test class, as the Cassandra test runner does (forkmode perTest), then
+         merges the per-run results with .build/pit-merge.py: a mutant is killed if any run killed it. -->
+    <target name="mutation-test-isolated" depends="init,pit-resolve,maybe-build-test,_pit-tests"
+            description="Mutation test the autonomic layer, one PIT run per test class, merged into build/pit/merged">
+        <property name="pit.runs.dir" value="${pit.dir}/runs"/>
+        <mkdir dir="${pit.runs.dir}"/>
+        <apply executable="${ant.home}/bin/ant" dest="${pit.runs.dir}" dir="${basedir}" failonerror="false" force="true" parallel="false"
+               resultproperty="pit.isolated.result" verbose="false">
+            <arg value="-Dno-build-accord=true"/>
+            <arg value="-Dno-build-test=true"/>
+            <arg value="-Dpit.formats=XML"/>
+            <arg value="-Dpit.targetClasses=${pit.targetClasses}"/>
+            <arg value="-Dpit.threads=${pit.threads}"/>
+            <arg value="-Dpit.mutators=${pit.mutators}"/>
+            <arg value="-Dpit.timeoutFactor=${pit.timeoutFactor}"/>
+            <arg value="-Dpit.timeoutConst=${pit.timeoutConst}"/>
+            <arg value="-Dpit.maxmemory=${pit.maxmemory}"/>
+            <arg value="-Dpit.dir=${pit.dir}"/>
+            <arg value="mutation-test"/>
+            <srcfile prefix="-Dpit.testfile="/>
+            <targetfile prefix="-Dpit.report.dir="/>
+            <fileset refid="pit.tests.fileset"/>
+            <mapper type="glob" from="*.java" to="*"/>
+        </apply>
+        <exec executable="python3" failonerror="true">
+            <arg value="-I"/>
+            <arg value="${build.helpers.dir}/pit-merge.py"/>
+            <arg value="${pit.runs.dir}"/>
+            <arg value="${pit.dir}/merged"/>
+        </exec>
+    </target>
+
+    <target name="mutation-test" depends="init,pit-resolve,maybe-build-test,_pit-tests"
+            description="Mutation test the autonomic layer with PIT; report in build/pit/report">
+        <!-- Same JVM arguments and system properties as testmacrohelper. PIT's jvmArgs attribute is comma
+             separated, so an add-opens flag and its value are joined with an equals sign and the other spaces become commas. -->
+        <loadresource property="pit.stdargs">
+            <string value="${java-jvmargs} ${_std-test-jvmargs}"/>
+            <filterchain>
+                <tokenfilter>
+                    <replacestring from="--add-opens " to="--add-opens="/>
+                    <replacestring from="--add-exports " to="--add-exports="/>
+                    <replacestring from="--add-modules " to="--add-modules="/>
+                    <replaceregex pattern="\s+" replace="," flags="g"/>
+                    <replaceregex pattern="^,+|,+$$" replace="" flags="g"/>
+                </tokenfilter>
+            </filterchain>
+        </loadresource>
+        <mkdir dir="${pit.report.dir}"/>
+        <mkdir dir="${build.test.dir}/cassandra"/>
+        <mkdir dir="${tmp.dir}"/>
+        <path id="pit.tool.classpath">
+            <fileset dir="${pit.lib.dir}" includes="*.jar"/>
+        </path>
+        <path id="pit.project.classpath">
+            <pathelement location="${build.classes.main}"/>
+            <pathelement location="${stress.build.classes}"/>
+            <pathelement location="${fqltool.build.classes}"/>
+            <pathelement location="${sstableloader.build.classes}"/>
+            <pathelement location="${test.classes}"/>
+            <path refid="cassandra.classpath.test"/>
+            <pathelement location="${stress.test.classes}"/>
+            <pathelement location="${fqltool.test.classes}"/>
+            <pathelement location="${sstableloader.test.classes}"/>
+            <pathelement location="${test.conf}"/>
+            <path refid="cassandra.classpath"/>
+            <fileset dir="${test.lib}">
+                <include name="**/*.jar"/>
+                <exclude name="**/ant-*.jar"/>
+            </fileset>
+        </path>
+        <taskdef name="pitest" classname="org.pitest.ant.PitestTask" classpathref="pit.tool.classpath"/>
+        <echo>PIT ${pit.version}: mutating ${pit.targetClasses} with tests ${pit.targetTests}</echo>
+        <pitest pitClasspath="pit.tool.classpath"
+                classPath="pit.project.classpath"
+                targetClasses="${pit.targetClasses}"
+                mutableCodePaths="${build.classes.main}"
+                targetTests="${pit.targetTests}"
+                sourceDir="${build.src.java},${test.unit.src}"
+                reportDir="${pit.report.dir}"
+                outputFormats="${pit.formats}"
+                threads="${pit.threads}"
+                mutators="${pit.mutators}"
+                timeoutFactor="${pit.timeoutFactor}"
+                timeoutConst="${pit.timeoutConst}"
+                avoidCallsTo="${pit.avoidCallsTo}"
+                timestampedReports="false"
+                verbose="${pit.verbose}"
+                failWhenNoMutations="false"
+                jvmArgs="-Dstorage-config=${test.conf},-Dfile.encoding=UTF-8,-Djava.awt.headless=true,-javaagent:${build.dir.lib}/jars/jamm-${jamm.version}.jar,-ea,-Djava.io.tmpdir=${tmp.dir},-Dcassandra.debugrefcount=true,-Xms256M,-Xmx${pit.maxmemory},${jvm_xss},-XX:SoftRefLRUPolicyMSPerMB=0,-XX:ActiveProcessorCount=${cassandra.test.processorCount},-XX:HeapDumpPath=${build.test.dir},-Dcassandra.test.accord.allow_test_modes=true,-Dcassandra.memtable_row_overhead_computation_step=100,-Dcassandra.test.use_prepared=${cassandra.test.use_prepared},-Dcassandra.test.sstableformatdevelopment=true,-Djava.security.egd=file:/dev/urandom,-Dcassandra.testtag=pit,-Dcassandra.keepBriefBrief=${cassandra.keepBriefBrief},-Dcassandra.strict.runtime.checks=true,-Dcassandra.reads.thresholds.coordinator.defensive_checks_enabled=true,-Daccord.paranoid=true,-Daccord.paranoia.cpu=SUPERLINEAR,-Daccord.paranoia.memory=LINEAR,-Daccord.testing=true,-Dcassandra.test.flush_local_schema_changes=${cassandra.test.flush_local_schema_changes},-Dcassandra.test.messagingService.nonGracefulShutdown=${cassandra.test.messagingService.nonGracefulShutdown},-Dcassandra.use_nix_recursive_delete=${cassandra.use_nix_recursive_delete},-Dio.netty.allocator.useCacheForAllThreads=true,-Dio.netty.allocator.maxOrder=11,-DQT_SHRINKS=0,${pit.stdargs}"/>
+    </target>
+</project>
