@@ -56,6 +56,6 @@ Started 2026-11-28 at the owner's request, so that sprint 2's assessment counts 
 | Sat 11-28 | 18:28 | 18:31 | 3 | tending | popped in to check the running work | minutes given by the owner |
 | Sat 11-28 | 20:37 | 20:42 | 5 | review | node 2 result; asked what PIT stands for; accepted decision 11 (own peer reply-time record); ordered the round-2 investigation | arrival logged; end at the owner's last message (04:42 UTC), the owner said later they had left without saying so |
 | Sat 11-28 | 21:00 | 21:09 | 9 | design | proposed own probe reads (warm-up, fresh peer numbers) and proactive checks for replica divergence and read repair | end at the owner's message (05:09 UTC); then another project |
-| Sat 11-28 | 21:16 | | | review | back, reading the probe and read-repair discussion | logged on arrival [05:16 UTC 11-29] |
+| Sat 11-28 | 21:16 | 21:30 | 14 | design | snitch improvement wanted; read path (2 of 3 copies); verifier for rarely read data; track and manage hints; asked for a reworked proposal; left for family time | end at the owner's message [05:30 UTC] |
 
-**Sprint 2 so far (counted):** about 4 h 23 min (88 min review, 175 min design), plus 3 min tending, plus the unseen visit.
+**Sprint 2 so far (counted):** about 4 h 37 min (88 min review, 189 min design), plus 3 min tending, plus the unseen visit.
