@@ -45,10 +45,11 @@
     <property name="pit.threads" value="3"/>
     <property name="pit.tests.filter" value="**/*Test.java"/>
     <property name="pit.formats" value="XML,HTML"/>
+    <property name="pit.features" value="+progress(interval[60])"/>
     <property name="pit.verbose" value="false"/>
     <property name="pit.mutators" value="DEFAULTS"/>
-    <property name="pit.timeoutFactor" value="3.0"/>
-    <property name="pit.timeoutConst" value="10000"/>
+    <property name="pit.timeoutFactor" value="2.0"/>
+    <property name="pit.timeoutConst" value="4000"/>
     <property name="pit.maxmemory" value="1024m"/>
     <property name="pit.avoidCallsTo" value="org.slf4j,org.slf4j.Logger,java.util.logging"/>
 
@@ -188,9 +189,11 @@
                 <exclude name="**/ant-*.jar"/>
             </fileset>
         </path>
+        <available property="pit.run.complete" file="${pit.report.dir}/.complete"/>
         <taskdef name="pitest" classname="org.pitest.ant.PitestTask" classpathref="pit.tool.classpath"/>
         <echo>PIT ${pit.version}: mutating ${pit.targetClasses} with tests ${pit.targetTests}</echo>
-        <pitest pitClasspath="pit.tool.classpath"
+        <echo if:set="pit.run.complete">${pit.report.dir} is complete, skipped (delete its .complete file to rerun)</echo>
+        <pitest unless:set="pit.run.complete" pitClasspath="pit.tool.classpath"
                 classPath="pit.project.classpath"
                 targetClasses="${pit.targetClasses}"
                 mutableCodePaths="${build.classes.main}"
@@ -205,7 +208,9 @@
                 avoidCallsTo="${pit.avoidCallsTo}"
                 timestampedReports="false"
                 verbose="${pit.verbose}"
+                features="${pit.features}"
                 failWhenNoMutations="false"
                 jvmArgs="-Dstorage-config=${test.conf},-Dfile.encoding=UTF-8,-Djava.awt.headless=true,-javaagent:${build.dir.lib}/jars/jamm-${jamm.version}.jar,-ea,-Djava.io.tmpdir=${tmp.dir},-Dcassandra.debugrefcount=true,-Xms256M,-Xmx${pit.maxmemory},${jvm_xss},-XX:SoftRefLRUPolicyMSPerMB=0,-XX:ActiveProcessorCount=${cassandra.test.processorCount},-XX:HeapDumpPath=${build.test.dir},-Dcassandra.test.accord.allow_test_modes=true,-Dcassandra.memtable_row_overhead_computation_step=100,-Dcassandra.test.use_prepared=${cassandra.test.use_prepared},-Dcassandra.test.sstableformatdevelopment=true,-Djava.security.egd=file:/dev/urandom,-Dcassandra.testtag=pit,-Dcassandra.keepBriefBrief=${cassandra.keepBriefBrief},-Dcassandra.strict.runtime.checks=true,-Dcassandra.reads.thresholds.coordinator.defensive_checks_enabled=true,-Daccord.paranoid=true,-Daccord.paranoia.cpu=SUPERLINEAR,-Daccord.paranoia.memory=LINEAR,-Daccord.testing=true,-Dcassandra.test.flush_local_schema_changes=${cassandra.test.flush_local_schema_changes},-Dcassandra.test.messagingService.nonGracefulShutdown=${cassandra.test.messagingService.nonGracefulShutdown},-Dcassandra.use_nix_recursive_delete=${cassandra.use_nix_recursive_delete},-Dio.netty.allocator.useCacheForAllThreads=true,-Dio.netty.allocator.maxOrder=11,-DQT_SHRINKS=0,${pit.stdargs}"/>
+        <touch file="${pit.report.dir}/.complete" unless:set="pit.run.complete"/>
     </target>
 </project>
