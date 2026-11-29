@@ -52,6 +52,7 @@ Started 2026-11-28 at the owner's request, so that sprint 2's assessment counts 
 | Sat 11-28 | 13:15 | 13:22 | 7 | design | decisions list round 1: stories for the missing features, yaml switch for Rust, answers to 1-10 | minutes given by the owner; end at the message, start derived |
 | Sat 11-28 | 13:36 | 13:51 | 15 | design | decisions list round 2: snitch as input, 1 accepted (3 nodes), 4 decided, PIT, simulated nodes for 6-9, package cycles, reset dropped | minutes given by the owner; end at the message, start derived |
 | Sat 11-28 | ? | 14:08 | ? | design | decisions round 3: gauntlet origin, new verdict labels accepted, 9-node test asked, 8 accepted; then "I'm stepping away" | end at the message; minutes to be given by the owner |
-| Sat 11-28 | 16:30 | 18:00 | 90? | review | read the 9-node summary, the snitch investigation plan and the open decisions; approved the harness changes, the node 2 investigation (E1-E5) and PIT now | logged on arrival and departure ("I'm off now") [00:30-02:00 UTC 11-29]; wall clock, the owner was helping someone in between, so the minutes are the owner's to correct |
+| Sat 11-28 | 16:30 | 18:00 | 60 | review | read the 9-node summary, the snitch investigation plan and the open decisions; approved the harness changes, the node 2 investigation (E1-E5) and PIT now | logged on arrival and departure ("I'm off now") [00:30-02:00 UTC 11-29]; booked as 60 min by the owner because of interruptions |
+| Sat 11-28 | 18:28 | 18:31 | 3 | tending | popped in to check the running work | minutes given by the owner |
 
-**Sprint 2 so far (counted):** about 3 h 09 min (23 min review, 166 min design), plus the 16:30-18:00 session (up to 90 min, to be confirmed), plus the unseen visit.
+**Sprint 2 so far (counted):** about 4 h 09 min (83 min review, 166 min design), plus 3 min tending, plus the unseen visit.
