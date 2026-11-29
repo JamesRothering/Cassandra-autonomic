@@ -189,10 +189,27 @@
                 <exclude name="**/ant-*.jar"/>
             </fileset>
         </path>
-        <available property="pit.run.complete" file="${pit.report.dir}/.complete"/>
+        <!-- A finished run is skipped only if it was made from the same build: its .complete file holds the newest
+             modification time of the layer's classes, so a rebuilt tree reruns it. A .complete file without content
+             (written by an earlier version of this file) counts as complete. -->
+        <exec executable="sh" outputproperty="pit.fingerprint" failifexecutionfails="true">
+            <arg value="-c"/>
+            <arg value="find ${build.classes.main}/org/apache/cassandra/autonomic -name '*.class' -printf '%T@\n' | sort -n | tail -1"/>
+        </exec>
+        <available property="pit.complete.exists" file="${pit.report.dir}/.complete"/>
+        <loadfile property="pit.complete.content" srcfile="${pit.report.dir}/.complete" failonerror="false"/>
+        <condition property="pit.run.complete">
+            <and>
+                <isset property="pit.complete.exists"/>
+                <or>
+                    <not><isset property="pit.complete.content"/></not>
+                    <equals arg1="${pit.complete.content}" arg2="${pit.fingerprint}" trim="true"/>
+                </or>
+            </and>
+        </condition>
         <taskdef name="pitest" classname="org.pitest.ant.PitestTask" classpathref="pit.tool.classpath"/>
         <echo>PIT ${pit.version}: mutating ${pit.targetClasses} with tests ${pit.targetTests}</echo>
-        <echo if:set="pit.run.complete">${pit.report.dir} is complete, skipped (delete its .complete file to rerun)</echo>
+        <echo if:set="pit.run.complete">${pit.report.dir} is complete for this build, skipped</echo>
         <pitest unless:set="pit.run.complete" pitClasspath="pit.tool.classpath"
                 classPath="pit.project.classpath"
                 targetClasses="${pit.targetClasses}"
@@ -211,6 +228,6 @@
                 features="${pit.features}"
                 failWhenNoMutations="false"
                 jvmArgs="-Dstorage-config=${test.conf},-Dfile.encoding=UTF-8,-Djava.awt.headless=true,-javaagent:${build.dir.lib}/jars/jamm-${jamm.version}.jar,-ea,-Djava.io.tmpdir=${tmp.dir},-Dcassandra.debugrefcount=true,-Xms256M,-Xmx${pit.maxmemory},${jvm_xss},-XX:SoftRefLRUPolicyMSPerMB=0,-XX:ActiveProcessorCount=${cassandra.test.processorCount},-XX:HeapDumpPath=${build.test.dir},-Dcassandra.test.accord.allow_test_modes=true,-Dcassandra.memtable_row_overhead_computation_step=100,-Dcassandra.test.use_prepared=${cassandra.test.use_prepared},-Dcassandra.test.sstableformatdevelopment=true,-Djava.security.egd=file:/dev/urandom,-Dcassandra.testtag=pit,-Dcassandra.keepBriefBrief=${cassandra.keepBriefBrief},-Dcassandra.strict.runtime.checks=true,-Dcassandra.reads.thresholds.coordinator.defensive_checks_enabled=true,-Daccord.paranoid=true,-Daccord.paranoia.cpu=SUPERLINEAR,-Daccord.paranoia.memory=LINEAR,-Daccord.testing=true,-Dcassandra.test.flush_local_schema_changes=${cassandra.test.flush_local_schema_changes},-Dcassandra.test.messagingService.nonGracefulShutdown=${cassandra.test.messagingService.nonGracefulShutdown},-Dcassandra.use_nix_recursive_delete=${cassandra.use_nix_recursive_delete},-Dio.netty.allocator.useCacheForAllThreads=true,-Dio.netty.allocator.maxOrder=11,-DQT_SHRINKS=0,${pit.stdargs}"/>
-        <touch file="${pit.report.dir}/.complete" unless:set="pit.run.complete"/>
+        <echo file="${pit.report.dir}/.complete" unless:set="pit.run.complete">${pit.fingerprint}</echo>
     </target>
 </project>
