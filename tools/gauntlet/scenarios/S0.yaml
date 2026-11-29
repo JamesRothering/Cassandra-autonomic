@@ -19,6 +19,6 @@
 name: S0
 title: steady mixed load
 category: control
-expect: both sail; establishes noise
+expect: both no harm; the calibration gate
 load: {profile: gauntlet-mixed, ops: "ops(write=1,read=1)", rate: 500}
 faults: []

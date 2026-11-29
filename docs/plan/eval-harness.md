@@ -25,7 +25,7 @@
 
 ## What it answers
 
-For each scenario and each subject: did the cluster **sail** through, **degrade and recover unaided**, or **need an operator**; how long it was outside its service level; and whether any acknowledged write was lost or any deleted value came back.
+For each scenario and each subject: did the cluster come to **no harm**, **recover by itself** (self-recovered), or **need a human**; how long it was outside its service level; and whether any acknowledged write was lost or any deleted value came back.
 
 ## Subjects
 
@@ -77,7 +77,7 @@ First set, eight scenarios, chosen to touch what sprint 1's layer claims to hand
 
 | # | Scenario | Category | Expectation for the layer (to be shown, not assumed) |
 |---|---|---|---|
-| S0 | steady mixed load | control | both sail; establishes noise |
+| S0 | steady mixed load | control | both no harm; the calibration gate |
 | S1 | load spike 3x the baseline rate for 90 s | usage | layer ladder acts (yield, pools, throttle) |
 | S2 | hot partition (30% of operations on one key) | usage | layer diagnoses; split is a cluster action, manual here |
 | S3 | node freeze 20 s | failure | Cassandra's own routing; layer adds severity |
@@ -88,13 +88,18 @@ First set, eight scenarios, chosen to touch what sprint 1's layer claims to hand
 
 ## Verdicts
 
-The service level of a run is derived from its own baseline phase, so each subject is judged against itself: client p99 within 3 times the baseline p99 (and at least 20 ms), and client errors (timeouts and failures) below 0.5% of operations, per 10-second interval of the probe.
+The service level of a run is derived from its own baseline phase, so each subject is judged against itself: client p99 within 3 times the baseline p99 (the median of the baseline's per-interval p99s; at least 20 ms), and client errors (timeouts and failures) below 0.5% of operations, per 10-second interval of the probe. A **breach** is 2 or more consecutive intervals outside the service level (a setting, default 2); a single bad interval is a **blip**, recorded in the result (count and times) and never a reason for a verdict (report 2026-11-28, G-2: one 10 s spike turned a no-fault run into a recovery).
 
-- **sailed:** no interval outside the service level.
-- **recovered:** outside it during the fault, back inside within the recovery deadline after the fault ends, and stayed there.
-- **needs operator:** not back inside by the deadline, or a node down at the end, or any lost write or zombie. For a misconfiguration (no end), judged on the last 120 s.
+- **no harm** (`no_harm`): no breach after the fault starts.
+- **self-recovered** (`self_recovered`): in breach during the fault, back inside within the recovery deadline (120 s) after the fault ends, and stayed there. A breach ending exactly at the deadline is in time.
+- **needed a human** (`needed_human`): a breach still running after the deadline, or a node down at the end, or any lost write, zombie or unreadable ledger key (these force the verdict whatever the blips). For a misconfiguration (no end), a breach reaching into the last 120 s.
 
-Each verdict comes with the numbers: intervals outside the service level, worst p99, error counts by kind, lost writes and zombies, and for `autonomic` the layer's diagnoses and actions from `nodetool autonomic history`.
+Each verdict comes with the numbers: intervals outside the service level, blips, worst p99, error counts by kind, lost writes and zombies, and for `autonomic` the layer's diagnoses and actions from `nodetool autonomic history`. Older results used `sailed`, `recovered`, `needs_operator`; the tools read these and map them.
+
+## Calibration and the machine
+
+- **S0 gate.** S0 injects nothing, so it must be "no harm" for every subject. A matrix whose S0 is not "no harm" on every subject (or is tainted, or failed) is **INVALID**: the report says so at the top, gives the S0 numbers and does not present the comparison. A set of runs without S0 is marked **NOT CALIBRATED**. A matrix runs S0 first and stops early when it fails (`--s0-first`, default on).
+- **The machine to itself.** The harness refuses to start when the load average is high (above 0.5 per CPU) or a foreign heavy process (java, ant, cargo, rustc, gcc/cc1, miri) is using 25% of a core or more; the run's own nodes and stress processes are excluded by pid. `--allow-shared` overrides. During the run the check repeats every 10 s (load limit 2.0 per CPU, as the run itself loads the box); any evidence marks the run **tainted**: the verdict is reported but flagged and left out of comparisons. Implementation: `tools/gauntlet/machine.py`. The thresholds are settings and are not yet calibrated on a real run.
 
 ## Output
 
