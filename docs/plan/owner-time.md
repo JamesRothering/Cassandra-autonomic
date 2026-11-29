@@ -54,5 +54,6 @@ Started 2026-11-28 at the owner's request, so that sprint 2's assessment counts 
 | Sat 11-28 | ? | 14:08 | ? | design | decisions round 3: gauntlet origin, new verdict labels accepted, 9-node test asked, 8 accepted; then "I'm stepping away" | end at the message; minutes to be given by the owner |
 | Sat 11-28 | 16:30 | 18:00 | 60 | review | read the 9-node summary, the snitch investigation plan and the open decisions; approved the harness changes, the node 2 investigation (E1-E5) and PIT now | logged on arrival and departure ("I'm off now") [00:30-02:00 UTC 11-29]; booked as 60 min by the owner because of interruptions |
 | Sat 11-28 | 18:28 | 18:31 | 3 | tending | popped in to check the running work | minutes given by the owner |
+| Sat 11-28 | 20:37 | | | review | back, reading the node 2 investigation result | logged on arrival ("I'm back") [04:37 UTC] |
 
 **Sprint 2 so far (counted):** about 4 h 09 min (83 min review, 166 min design), plus 3 min tending, plus the unseen visit.
