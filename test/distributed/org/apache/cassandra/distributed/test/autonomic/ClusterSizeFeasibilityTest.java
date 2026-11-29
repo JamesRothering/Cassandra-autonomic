@@ -24,6 +24,7 @@ import java.nio.file.Paths;
 import java.util.concurrent.TimeUnit;
 
 import com.google.common.util.concurrent.Uninterruptibles;
+
 import org.junit.Test;
 
 import org.apache.cassandra.config.DatabaseDescriptor;
@@ -40,18 +41,24 @@ import static org.junit.Assert.assertTrue;
 /**
  * Spike: can this machine run an in-JVM cluster large enough to test peer detection (6 or 9 nodes)? Starts the
  * cluster, writes and reads at QUORUM, delays one node's read responses, and prints start-up time, memory and the
- * dynamic snitch scores seen by node 1. Size from -Dautonomic.feasibility.nodes (default 9).
+ * dynamic snitch scores seen by node 1.
+ * <p>
+ * The snitch clears its samples every 30 s here instead of every 10 min: with the default, a peer whose only sample is
+ * a slow reply during start-up scores 1.0 and is then never read from, so the sample is never replaced
+ * ({@code docs/spike/snitch-node2.md}).
  */
 public class ClusterSizeFeasibilityTest extends TestBaseImpl
 {
-    private static final int SLOW = Integer.getInteger("autonomic.feasibility.slow", 7);
+    private static final int NODES = 9;
+    private static final int SLOW = 7;
 
     @Test
     public void startWriteReadAndSeeASlowPeer() throws Throwable
     {
-        int nodes = Integer.getInteger("autonomic.feasibility.nodes", 9);
+        int nodes = NODES;
         long t0 = System.nanoTime();
-        try (Cluster cluster = Cluster.build(nodes).withConfig(c -> c.with(Feature.NETWORK, Feature.GOSSIP)).start())
+        try (Cluster cluster = Cluster.build(nodes).withConfig(c -> c.with(Feature.NETWORK, Feature.GOSSIP)
+                                                                                  .set("dynamic_snitch_reset_interval", "30s")).start())
         {
             report("started " + nodes + " nodes", t0);
             cluster.schemaChange("CREATE KEYSPACE ks WITH replication = {'class': 'SimpleStrategy', 'replication_factor': 3}");
