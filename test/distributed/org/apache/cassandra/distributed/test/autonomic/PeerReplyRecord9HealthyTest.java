@@ -21,8 +21,6 @@ import org.junit.Test;
 
 import org.apache.cassandra.distributed.test.TestBaseImpl;
 
-import static org.apache.cassandra.distributed.test.autonomic.PeerReplyRecordScenario.check;
-
 /** Healthy control on 9 nodes, default snitch reset: no degraded_peer anywhere, ever, although the snitch has stuck peers. See {@link PeerReplyRecordScenario}. */
 public class PeerReplyRecord9HealthyTest extends TestBaseImpl
 {

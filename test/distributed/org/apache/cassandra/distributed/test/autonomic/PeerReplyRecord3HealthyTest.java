@@ -21,8 +21,6 @@ import org.junit.Test;
 
 import org.apache.cassandra.distributed.test.TestBaseImpl;
 
-import static org.apache.cassandra.distributed.test.autonomic.PeerReplyRecordScenario.check;
-
 /** Healthy control on 3 nodes: no degraded_peer anywhere, ever. See {@link PeerReplyRecordScenario}. */
 public class PeerReplyRecord3HealthyTest extends TestBaseImpl
 {

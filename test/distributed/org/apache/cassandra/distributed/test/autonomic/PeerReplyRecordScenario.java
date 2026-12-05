@@ -51,6 +51,7 @@ import org.apache.cassandra.locator.NodeProximity;
 import org.apache.cassandra.net.Verb;
 import org.apache.cassandra.service.StorageService;
 import org.apache.cassandra.utils.FBUtilities;
+import org.apache.cassandra.utils.LocalizeString;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
@@ -91,8 +92,8 @@ final class PeerReplyRecordScenario
         this.nodes = nodes;
         this.faulty = faulty;
         this.fault = fault;
-        this.run = String.format(Locale.ROOT, "%dn-%s-jdk%s-%d", nodes, fault.name().toLowerCase(Locale.ROOT),
-                                 System.getProperty("java.specification.version"), System.currentTimeMillis());
+        this.run = String.format(Locale.ROOT, "%dn-%s-jdk%d-%d", nodes, LocalizeString.toLowerCaseLocalized(fault.name()),
+                                 Runtime.version().feature(), System.currentTimeMillis());
         this.dir = Paths.get("build", "peer-reply-record", run);
     }
 
@@ -155,7 +156,7 @@ final class PeerReplyRecordScenario
             else if (fault == Fault.DROP)
                 cluster.filters().outbound().verbs(Verb.READ_RSP.id).from(faulty).messagesMatching((from, to, msg) ->
                     ThreadLocalRandom.current().nextInt(100) < 30).drop();
-            reads(cluster, FAULT_MILLIS, fault.name().toLowerCase(Locale.ROOT));
+            reads(cluster, FAULT_MILLIS, LocalizeString.toLowerCaseLocalized(fault.name()));
             Uninterruptibles.sleepUninterruptibly(10, TimeUnit.SECONDS); // one more sensor interval and evaluation
             stop.set(true);
             sampler.join(30_000);

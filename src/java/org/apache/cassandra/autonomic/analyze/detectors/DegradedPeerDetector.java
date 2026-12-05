@@ -63,7 +63,14 @@ public class DegradedPeerDetector extends PeerDetector
 
     enum Confirmation
     {
-        CONFIRMED, UNCONFIRMED, CONTRADICTED
+        CONFIRMED("confirmed"), UNCONFIRMED("unconfirmed"), CONTRADICTED("contradicted");
+
+        final String label;
+
+        Confirmation(String label)
+        {
+            this.label = label;
+        }
     }
 
     private static final class Held
@@ -219,7 +226,7 @@ public class DegradedPeerDetector extends PeerDetector
     {
         evidence.put("slowness", format(value) + " (raise " + format(settings().raise) + ", clear " + format(settings().clear) + ')');
         Confirmation c = confirmation.get(subject);
-        evidence.put("confirmation", c == null ? Confirmation.UNCONFIRMED.name().toLowerCase() : c.name().toLowerCase());
+        evidence.put("confirmation", (c == null ? Confirmation.UNCONFIRMED : c).label);
         PeerLatencyRule.Verdict v = verdicts.get(subject);
         if (v != null && v.state != PeerLatencyRule.State.UNKNOWN)
         {
