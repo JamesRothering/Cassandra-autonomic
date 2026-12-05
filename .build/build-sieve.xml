@@ -1,0 +1,114 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!--
+  ~ Licensed to the Apache Software Foundation (ASF) under one
+  ~ or more contributor license agreements.  See the NOTICE file
+  ~ distributed with this work for additional information
+  ~ regarding copyright ownership.  The ASF licenses this file
+  ~ to you under the Apache License, Version 2.0 (the
+  ~ "License"); you may not use this file except in compliance
+  ~ with the License.  You may obtain a copy of the License at
+  ~
+  ~     http://www.apache.org/licenses/LICENSE-2.0
+  ~
+  ~ Unless required by applicable law or agreed to in writing, software
+  ~ distributed under the License is distributed on an "AS IS" BASIS,
+  ~ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+  ~ See the License for the specific language governing permissions and
+  ~ limitations under the License.
+  -->
+<!-- Quality gates of the sieve; design and numbers in docs/plan/quality-gates.md. -->
+<project basedir="." name="apache-cassandra-sieve" xmlns:jacoco="antlib:org.jacoco.ant">
+
+    <property name="sieve.dir" value="${basedir}/tools/sieve"/>
+    <property name="sieve.python" value="python3"/>
+    <property name="sieve.out.dir" value="${build.dir}/sieve"/>
+    <property name="sieve.package" value="org/apache/cassandra/autonomic"/>
+    <property name="sieve.src" value="${basedir}/src/java/org/apache/cassandra/autonomic"/>
+    <property name="sieve.test.src" value="${test.unit.src}/org/apache/cassandra/autonomic"/>
+    <property name="sieve.crap.limit" value="12"/>
+    <property name="sieve.dupes.min-tokens" value="60"/>
+    <property name="sieve.coverage.report" value="${sieve.out.dir}/autonomic-jacoco.xml"/>
+
+    <macrodef name="sieve-python">
+        <attribute name="failmessage"/>
+        <element name="args" implicit="true"/>
+        <sequential>
+            <exec executable="${sieve.python}" resultproperty="sieve.rc" failifexecutionfails="true">
+                <args/>
+            </exec>
+            <fail message="@{failmessage}">
+                <condition><not><equals arg1="${sieve.rc}" arg2="0"/></not></condition>
+            </fail>
+        </sequential>
+    </macrodef>
+
+    <!-- Unit tests of the autonomic layer under JaCoCo, then an XML report limited to the layer's classes. Minutes. -->
+    <target name="sieve-coverage" depends="build-test,jacoco-init" description="JaCoCo XML report of the autonomic unit tests (input of sieve-crap-gate)">
+        <mkdir dir="${sieve.out.dir}"/>
+        <fileset id="sieve.tests" dir="${test.unit.src}" includes="org/apache/cassandra/autonomic/**/*Test.java"/>
+        <pathconvert pathsep="${line.separator}" property="sieve.testlist" refid="sieve.tests">
+            <map from="${test.unit.src}/" to=""/>
+        </pathconvert>
+        <echo file="${sieve.out.dir}/testlist.txt" message="${sieve.testlist}"/>
+        <delete dir="${jacoco.export.dir}"/>
+        <mkdir dir="${jacoco.partials.dir}"/>
+        <antcall target="testclasslist" inheritrefs="true">
+            <param name="usejacoco" value="yes"/>
+            <param name="test.classlistfile" value="${sieve.out.dir}/testlist.txt"/>
+            <param name="test.classlistprefix" value="unit"/>
+        </antcall>
+        <antcall target="sieve-coverage-report" inheritrefs="true"/>
+    </target>
+
+    <target name="sieve-coverage-report" depends="jacoco-merge" description="XML report of the autonomic classes from an existing jacoco.exec">
+        <jacoco:report>
+            <executiondata>
+                <file file="${jacoco.finalexecfile}"/>
+            </executiondata>
+            <structure name="Autonomic layer">
+                <classfiles>
+                    <fileset dir="${build.classes.main}" includes="${sieve.package}/**/*.class"/>
+                </classfiles>
+                <sourcefiles encoding="UTF-8">
+                    <dirset dir="${build.src}" includes="java"/>
+                </sourcefiles>
+            </structure>
+            <xml destfile="${sieve.coverage.report}"/>
+        </jacoco:report>
+    </target>
+
+    <!-- Ratchet: fails on a new Java method over CRAP ${sieve.crap.limit}, on a listed one that got worse, and on a listed one that is fixed. -->
+    <target name="sieve-crap-gate" description="CRAP gate for the autonomic layer (needs ${sieve.coverage.report}; run sieve-coverage first)">
+        <sieve-python failmessage="sieve-crap-gate failed: see NEW/WORSE/RESOLVED lines above and docs/plan/quality-gates.md">
+            <arg value="${sieve.dir}/gate.py"/>
+            <arg value="crap"/>
+            <arg value="${sieve.coverage.report}"/>
+            <arg value="--limit"/>
+            <arg value="${sieve.crap.limit}"/>
+            <arg value="--package"/>
+            <arg value="${sieve.package}"/>
+        </sieve-python>
+    </target>
+
+    <!-- Exact duplicates (token based, no coverage needed): cheap, a few seconds. -->
+    <target name="sieve-dupes-gate" description="Exact duplicate-code gate for the autonomic layer">
+        <sieve-python failmessage="sieve-dupes-gate failed: see NEW/WORSE/RESOLVED lines above and docs/plan/quality-gates.md">
+            <arg value="${sieve.dir}/gate.py"/>
+            <arg value="dupes"/>
+            <arg value="${sieve.src}"/>
+            <arg value="--min-tokens"/>
+            <arg value="${sieve.dupes.min-tokens}"/>
+        </sieve-python>
+    </target>
+
+    <!-- Every Cargo crate in the tree, CRAP limit 6, no baseline. Passes when there is no Rust. -->
+    <target name="sieve-rust-gate" description="CRAP gate (limit 6) for every Cargo workspace in the tree">
+        <sieve-python failmessage="sieve-rust-gate failed: see the lines above and docs/plan/quality-gates.md">
+            <arg value="${sieve.dir}/rust_gate.py"/>
+            <arg value="${basedir}"/>
+        </sieve-python>
+    </target>
+
+    <target name="sieve-gate" depends="sieve-dupes-gate,sieve-crap-gate,sieve-rust-gate" description="All sieve gates (CRAP needs sieve-coverage first)"/>
+
+</project>
