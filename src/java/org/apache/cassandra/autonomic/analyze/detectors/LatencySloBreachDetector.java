@@ -116,6 +116,16 @@ public class LatencySloBreachDetector extends ThresholdDetector
 
     private static final String[] OPS = { "read", "write" };
 
+    /**
+     * {@code "<p99> us (<label><slo> us)"} for a class judged against its SLO, else {@code "<p99> us (<label>unjudged)"}
+     * (no SLO yet, or a learned one without traffic). The policies parse it (YieldBackgroundPolicy, DegradedSelfPolicy)
+     * to pick the worse class; an unjudged class parses as ratio 0, so its stale p99 is never chosen.
+     */
+    static String latencyEvidence(double p99, String label, OptionalDouble judged)
+    {
+        return format(p99) + " us (" + label + (judged.isPresent() ? format(judged.getAsDouble()) + " us" : "unjudged") + ')';
+    }
+
     @Override
     protected OptionalDouble measure(Subject subject, KnowledgeView knowledge)
     {
@@ -159,10 +169,8 @@ public class LatencySloBreachDetector extends ThresholdDetector
         for (int op = 0; op < 2; op++)
         {
             OptionalDouble v = latestWithin(ids[op], subject, knowledge);
-            OptionalDouble limit = slo.sloMicros(subject, op);
             if (v.isPresent())
-                evidence.put(ids[op].name, format(v.getAsDouble()) + " us (" + OPS[op] + " slo "
-                                           + (limit.isPresent() ? format(limit.getAsDouble()) + " us" : "unknown") + ')');
+                evidence.put(ids[op].name, latencyEvidence(v.getAsDouble(), OPS[op] + " slo ", judgedSlo(slo, subject, op, knowledge, settings().maxSignalAgeMillis)));
             slo.addEvidence(subject, op, evidence);
         }
     }

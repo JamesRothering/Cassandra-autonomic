@@ -612,6 +612,7 @@ public class AutonomicService implements AutonomicServiceMBean
                 return;
             superviseExecution(view, now);
 
+            restoreLatencyBaselines(now);   // before the detectors learn anything
             List<Diagnosis> raw = new ArrayList<>();
             List<Detector> allDetectors = new ArrayList<>(builtinDetectors);
             allDetectors.addAll(detectors);
@@ -969,26 +970,31 @@ public class AutonomicService implements AutonomicServiceMBean
         return null;
     }
 
+    /** Control thread, before the detectors: restores the learned latency baselines from {@code local_state} once after start. */
+    private void restoreLatencyBaselines(long now)
+    {
+        LatencySlo slo = latencySlo();
+        if (slo == null || knowledgeStore == null || latencyBaselinesRestored)
+            return;
+        Optional<Map<String, String>> stored = knowledgeStore.tryScanState(LatencySlo.STATE_PREFIX);
+        if (!stored.isPresent())
+            return;   // read failed: try again next tick; nothing is written over what is stored meanwhile
+        latencyBaselinesRestored = true;
+        int n = slo.restore(stored.get(), now);
+        if (n > 0)
+            logger.info("Autonomic restored {} learned latency baseline(s) from local_state", n);
+    }
+
     /**
-     * Control thread: restores the learned latency baselines from {@code local_state} once after start, then queues
-     * the writes of those due (at most every {@code LatencySlo.PERSIST_INTERVAL_MILLIS} per class) with the diagnosis
-     * writes, which the control thread runs at the end of its tick.
+     * Control thread, after the detectors: queues the writes of the learned latency baselines that are due (at most
+     * every {@code LatencySlo.PERSIST_INTERVAL_MILLIS} per class, only after something new was learned) with the
+     * diagnosis writes, which the control thread runs at the end of its tick. Nothing is written before the restore.
      */
     private void persistLatencyBaselines(long now)
     {
         LatencySlo slo = latencySlo();
-        if (slo == null || knowledgeStore == null)
+        if (slo == null || knowledgeStore == null || !latencyBaselinesRestored)
             return;
-        if (!latencyBaselinesRestored)
-        {
-            Optional<Map<String, String>> stored = knowledgeStore.tryScanState(LatencySlo.STATE_PREFIX);
-            if (!stored.isPresent())
-                return;   // read failed: try again next tick, and do not overwrite what is stored
-            latencyBaselinesRestored = true;
-            int n = slo.restore(stored.get(), now);
-            if (n > 0)
-                logger.info("Autonomic restored {} learned latency baseline(s) from local_state", n);
-        }
         for (Map.Entry<String, String> e : slo.toPersist(now).entrySet())
         {
             if (queuedDiagnosisWrites.incrementAndGet() > MAX_QUEUED_DIAGNOSIS_WRITES)

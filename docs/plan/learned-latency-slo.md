@@ -54,16 +54,21 @@ observation store keeps only 30 minutes), breaching points are not learned, and 
    class has no SLO: the detectors measure nothing for it, so they never breach (`autonomic_status` says
    `learning (n samples ...)`).
 7. **Restart.** Each established baseline is written to `system_autonomic.local_state` (key
-   `latency_slo/<read|write>/<subject>`, value `baseline@written_at`) at most every 5 minutes, on the control
-   thread with the diagnosis writes. After a restart the stored baselines are read once (a failed read is retried
-   and nothing is written over it) and used at once, until the node has learned a fresh baseline; entries older than
-   `history_ttl` (30 days) are ignored. So a node that restarts keeps its SLO and does not learn a degradation it
-   restarts into. Rows of dropped tables are not deleted (they age out of use after `history_ttl`).
+   `latency_slo/<read|write>/<subject>`, value `v1:<baseline>@<time of the newest learned sample>@<table id>`) at most
+   every 5 minutes and only after a new sample was learned, on the control thread with the diagnosis writes. After a
+   restart the stored baselines are read once, before the detectors run (a failed read is retried and nothing is
+   written meanwhile), and used at once until the node has learned a fresh baseline. An entry whose newest sample is
+   older than `history_ttl` (30 days), of another format version, or of a table id other than the current table's (a
+   table dropped and recreated under the same name) is ignored; a restored class not seen again within
+   `relearn_after` is forgotten. So a node that restarts keeps its SLO and does not learn a degradation it restarts
+   into. Rows of dropped tables are not deleted from `local_state` (they stop being used after `history_ttl`).
 8. **Precedence.** `slo.read_latency_p99` / `write_latency_p99` are now unset by default. Set by the operator, that
    value is used for the class, from the first evaluation, judged whatever the traffic (as before); the learned
    value is still computed and shown as evidence. Unset, the learned value is used. *This precedence was chosen by the
    orchestrator; it is owner question 1.*
-9. **Exposure.** Evidence of each latency diagnosis: `<op>_slo_source` (`operator`, `learned`, `none`),
+9. **Exposure.** Evidence of each latency diagnosis: the p99 of each class as `<p99> us (<op> slo <slo> us)`, or
+   `<p99> us (<op> slo unjudged)` for a class not judged (no SLO yet, or a learned SLO without traffic), which the
+   policies that pick the worse class from this text (`YieldBackgroundPolicy`, `DegradedSelfPolicy`) read as ratio 0; `<op>_slo_source` (`operator`, `learned`, `none`),
    `<op>_slo_learned_micros`, `<op>_slo_baseline_micros`. `system_views.autonomic_status` (the SLO was shown in no
    virtual table before) gains `latency_slo.read`, `latency_slo.write` (the node) and `latency_slo.table_classes`.
    The learned values are not emitted as signals: detectors do not write to the observation store.
@@ -82,6 +87,13 @@ learned value with an operator SLO set uses the operator's SLO for its freeze, s
 2. Defaults `learned_multiplier` 3.0 and `learned_floor` 5 ms (assumptions; numbers from the test runs below).
 3. Cold start of 30 minutes without latency diagnoses on a new node (a restarted node keeps its baseline).
 4. A new failure-mode row for "the layer acts on a healthy node" (G-4).
+5. Upgrade: a `cassandra.yaml` that set only `read_latency_p99` used to get a 20 ms write SLO and now gets a learned
+   write SLO; should an operator value for one class imply the old default for the other?
+6. Upgrade: a class set to `0ms` used to be switched off (never judged) and now means "learned". Keep, or keep `0ms`
+   as "off" and use an unset value for "learned"?
+7. Learned SLO settings are validated only when `latency_slo_breach` or `degraded_self` is enabled; an invalid value
+   then stops the layer's detectors from being built (as other invalid detector settings fall back to defaults with a
+   warning, should these too?).
 
 ## Verification
 

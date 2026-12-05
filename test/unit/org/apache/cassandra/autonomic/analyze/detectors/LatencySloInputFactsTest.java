@@ -19,10 +19,9 @@ package org.apache.cassandra.autonomic.analyze.detectors;
 
 import java.util.concurrent.TimeUnit;
 
-import org.junit.BeforeClass;
 import org.junit.Test;
 
-import org.apache.cassandra.config.DatabaseDescriptor;
+import org.apache.cassandra.cql3.CQLTester;
 import org.apache.cassandra.metrics.CassandraMetricsRegistry;
 import org.apache.cassandra.metrics.ClientRequestsMetricsHolder;
 import org.apache.cassandra.metrics.DecayingEstimatedHistogramReservoir;
@@ -38,14 +37,8 @@ import static org.junit.Assert.assertTrue;
  * {@link LatencyMetrics}): the unit, the bucket resolution, and the decay that makes an idle class's p99 a stale
  * value of old counts (why {@link LatencySlo} learns and judges only with traffic, ADR-045).
  */
-public class LatencySloInputFactsTest
+public class LatencySloInputFactsTest extends CQLTester
 {
-    @BeforeClass
-    public static void setup()
-    {
-        DatabaseDescriptor.daemonInitialization();
-    }
-
     @Test
     public void coordinatorP99IsInMicrosecondsWithBucketsAbout20PercentApart()
     {
@@ -59,14 +52,22 @@ public class LatencySloInputFactsTest
                      read.latency.getSnapshot().getClass().getName());
     }
 
+    /** {@code TableSensor} reads {@code ColumnFamilyStore.metric.readLatency}: the same histogram, counting local reads. */
     @Test
-    public void tableLatencyIsTheSameKindOfHistogram()
+    public void tableLatencyIsTheSameKindOfHistogram() throws Throwable
     {
-        LatencyMetrics table = new LatencyMetrics("ClientRequest", "SloFacts");
+        createTable("CREATE TABLE %s (k int PRIMARY KEY, v int)");
+        execute("INSERT INTO %s (k, v) VALUES (0, 0)");
+        LatencyMetrics table = getCurrentColumnFamilyStore().metric.readLatency;
+        long before = table.latency.getCount();
+        execute("SELECT v FROM %s WHERE k = 0");
+        assertEquals(before + 1, table.latency.getCount());
         for (int i = 0; i < 1000; i++)
             table.addNano(TimeUnit.MICROSECONDS.toNanos(500));
         double p99 = table.latency.getSnapshot().get99thPercentile();
         assertTrue("p99 " + p99, p99 >= 500 && p99 <= 600);
+        assertEquals(DecayingEstimatedHistogramReservoir.class.getName() + "$EstimatedHistogramReservoirSnapshot",
+                     table.latency.getSnapshot().getClass().getName());
     }
 
     /** The reservoir {@code CassandraMetricsRegistry.createReservoir(MICROSECONDS)} wraps, on a test clock. */

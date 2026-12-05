@@ -26,6 +26,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.OptionalDouble;
 import java.util.Set;
+import java.util.function.Function;
 
 import org.apache.cassandra.autonomic.config.AutonomicConfig;
 import org.apache.cassandra.autonomic.knowledge.KnowledgeView;
@@ -179,8 +180,16 @@ public class LatencySlo
         double baseline = Double.NaN;
         /** In a run of samples at or above the raise threshold, not yet back below clear. */
         boolean suspect;
+        /** Observation time of the first sample of the current suspect run. */
+        long suspectSince = Long.MIN_VALUE;
         double restored = Double.NaN;
+        /** When the restored baseline was read; a restored class not seen within {@code relearn_after} is forgotten. */
+        long restoredAt = Long.MIN_VALUE;
         long persistedAt = Long.MIN_VALUE;
+        /** {@link #lastLearned} at the last write: nothing is written again until something new is learned. */
+        long persistedLearned = Long.MIN_VALUE;
+        /** Id of the table the samples are of (null for the node or when unknown): a recreated table starts over. */
+        String tableId;
 
         long time(int i)
         {
@@ -227,10 +236,37 @@ public class LatencySlo
     /** Published for other threads ({@code autonomic_status}); the rest of the state is control-thread confined. */
     private volatile Map<String, String> status = Map.of();
 
+    /** Version of the value written to {@code local_state}. */
+    static final String STATE_VERSION = "v1:";
+
+    private final Function<Subject, String> tableIds;
+
+    /** Without table ids: a dropped and recreated table keeps the old table's baseline (tests). */
     public LatencySlo(Settings settings)
     {
+        this(settings, subject -> null);
+    }
+
+    /** @param tableIds the id of a table subject's current table, or null if unknown */
+    public LatencySlo(Settings settings, Function<Subject, String> tableIds)
+    {
         this.settings = settings;
+        this.tableIds = tableIds;
         this.learnIntervalMillis = settings.windowMillis / POINTS_PER_WINDOW;
+    }
+
+    private String tableId(Subject subject)
+    {
+        if (subject.kind != Subject.Kind.TABLE)
+            return null;
+        try
+        {
+            return tableIds.apply(subject);
+        }
+        catch (RuntimeException e)
+        {
+            return null;
+        }
     }
 
     public Settings settings()
@@ -279,7 +315,8 @@ public class LatencySlo
                     if (subject.kind == (p99 == NODE_P99 ? Subject.Kind.NODE : Subject.Kind.TABLE))
                         learn(new Key(subject, op), knowledge, lookbackMillis, breached.get(subject));
         // forget classes not seen for longer than relearn_after (a dropped table)
-        histories.values().removeIf(h -> h.lastSeen != Long.MIN_VALUE && now - h.lastSeen > settings.relearnAfterMillis);
+        histories.values().removeIf(h -> h.lastSeen != Long.MIN_VALUE ? now - h.lastSeen > settings.relearnAfterMillis
+                                                                      : h.restoredAt != Long.MIN_VALUE && now - h.restoredAt > settings.relearnAfterMillis);
         publishStatus();
     }
 
@@ -318,6 +355,16 @@ public class LatencySlo
         if (s.isEmpty())
             return;
         History h = histories.get(key);
+        String id = tableId(key.subject);
+        if (h != null && id != null && h.tableId != null && !id.equals(h.tableId))
+        {
+            // the table was dropped and recreated under the same name: start over, without re-reading the old
+            // table's samples still in the observation store
+            long seen = h.lastSeen;
+            h = new History();
+            h.lastSeen = seen;
+            histories.put(key, h);
+        }
         if (h == null)
         {
             if (histories.size() >= settings.maxKeys)
@@ -325,6 +372,8 @@ public class LatencySlo
             h = new History();
             histories.put(key, h);
         }
+        if (id != null)
+            h.tableId = id;
         Series ops = knowledge.series(opsSignals(key.subject)[key.op], key.subject, lookbackMillis);
         for (int i = 0; i < s.size(); i++)
         {
@@ -343,8 +392,13 @@ public class LatencySlo
                 h.suspect = false;
             else if (!Double.isNaN(slo))
             {
-                h.suspect = h.suspect ? v >= settings.clear * slo : v >= settings.raise * slo;
-                if (h.suspect)
+                boolean was = h.suspect;
+                h.suspect = was ? v >= settings.clear * slo : v >= settings.raise * slo;
+                if (h.suspect && !was)
+                    h.suspectSince = t;
+                // a suspect run with no diagnosis (it did not persist, then the p99 stayed between clear and raise)
+                // is learned after relearn_after, as an open breach is
+                if (h.suspect && t - h.suspectSince < settings.relearnAfterMillis)
                     continue;
             }
             if (h.lastLearned != Long.MIN_VALUE && t - h.lastLearned < learnIntervalMillis)
@@ -453,17 +507,23 @@ public class LatencySlo
         return l;
     }
 
-    /** Baselines to write to {@code local_state}: those established and not written for {@link #PERSIST_INTERVAL_MILLIS}. */
+    /**
+     * Baselines to write to {@code local_state}: those established, with a sample learned since their last write, and
+     * not written for {@link #PERSIST_INTERVAL_MILLIS}. The value is {@code v1:<baseline>@<time of the newest learned
+     * sample>@<table id or ->}, so a baseline that stops learning ages out after {@code history_ttl}.
+     */
     public Map<String, String> toPersist(long nowMillis)
     {
         Map<String, String> out = new LinkedHashMap<>();
         for (Map.Entry<Key, History> e : histories.entrySet())
         {
             History h = e.getValue();
-            if (Double.isNaN(h.baseline) || (h.persistedAt != Long.MIN_VALUE && nowMillis - h.persistedAt < PERSIST_INTERVAL_MILLIS))
+            if (Double.isNaN(h.baseline) || h.lastLearned <= h.persistedLearned
+                || (h.persistedAt != Long.MIN_VALUE && nowMillis - h.persistedAt < PERSIST_INTERVAL_MILLIS))
                 continue;
             h.persistedAt = nowMillis;
-            out.put(e.getKey().stateKey(), format(h.baseline) + '@' + nowMillis);
+            h.persistedLearned = h.lastLearned;
+            out.put(e.getKey().stateKey(), STATE_VERSION + format(h.baseline) + '@' + h.lastLearned + '@' + (h.tableId == null ? "-" : h.tableId));
         }
         return out;
     }
@@ -482,14 +542,21 @@ public class LatencySlo
                 Subject subject = Subject.parse(rest.substring(slash + 1));
                 if (op < 0 || (subject.kind != Subject.Kind.NODE && subject.kind != Subject.Kind.TABLE))
                     continue;
-                int at = e.getValue().indexOf('@');
-                double baseline = Double.parseDouble(e.getValue().substring(0, at));
-                long written = Long.parseLong(e.getValue().substring(at + 1));
-                if (!(baseline > 0) || nowMillis - written > settings.restoreMaxAgeMillis || histories.size() >= settings.maxKeys)
+                if (!e.getValue().startsWith(STATE_VERSION))
+                    continue;
+                String[] parts = e.getValue().substring(STATE_VERSION.length()).split("@");
+                double baseline = Double.parseDouble(parts[0]);
+                long learnedAt = Long.parseLong(parts[1]);
+                String storedId = "-".equals(parts[2]) ? null : parts[2];
+                String currentId = tableId(subject);
+                if (!(baseline > 0) || nowMillis - learnedAt > settings.restoreMaxAgeMillis || histories.size() >= settings.maxKeys
+                    || (storedId != null && currentId != null && !storedId.equals(currentId)))
                     continue;
                 History h = histories.computeIfAbsent(new Key(subject, op), k -> new History());
                 h.restored = baseline;
-                h.persistedAt = written;
+                h.restoredAt = nowMillis;
+                h.tableId = storedId;
+                h.persistedLearned = learnedAt;
                 restored++;
             }
             catch (RuntimeException ex)

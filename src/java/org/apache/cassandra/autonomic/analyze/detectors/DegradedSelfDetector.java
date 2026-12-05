@@ -134,9 +134,9 @@ public class DegradedSelfDetector extends PeerDetector
         for (int op = 0; op < 2; op++)
         {
             int o = op;
-            OptionalDouble limit = slo.sloMicros(subject, op);
+            OptionalDouble limit = LatencySloBreachDetector.judgedSlo(slo, subject, op, knowledge, settings().maxSignalAgeMillis);
             latestWithin(LATENCY[op], subject, knowledge)
-                .ifPresent(v -> evidence.put(LATENCY[o].name, format(v) + " us (slo " + (limit.isPresent() ? format(limit.getAsDouble()) + " us" : "unknown") + ')'));
+                .ifPresent(v -> evidence.put(LATENCY[o].name, LatencySloBreachDetector.latencyEvidence(v, "slo ", limit)));
             slo.addEvidence(subject, op, evidence);
         }
         evidence.put("peers_scored", Integer.toString(peersScored));

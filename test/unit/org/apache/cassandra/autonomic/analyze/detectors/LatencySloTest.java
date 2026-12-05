@@ -261,7 +261,7 @@ public class LatencySloTest
         LatencySloBreachDetector d = detector(c, 1);
         ticks(d, 13, 2_000, 100);
         Map<String, String> written = d.slo().toPersist(now);
-        assertEquals(Map.of("latency_slo/read/NODE", "2000@" + now), written);
+        assertEquals(Map.of("latency_slo/read/NODE", "v1:2000@" + now + "@-"), written);
         assertTrue(d.slo().toPersist(now + 1000).isEmpty());                // at most every PERSIST_INTERVAL_MILLIS
 
         LatencySloBreachDetector restarted = detector(c, 1);
@@ -272,5 +272,101 @@ public class LatencySloTest
         LatencySloBreachDetector late = detector(c, 1);
         assertEquals(0, late.slo().restore(written, now + 31L * 24 * 3600 * 1000));
         assertEquals(0, late.slo().restore(Map.of("latency_slo/read/NODE", "x", "latency_slo/bad", "1@1"), now));
+        // the unversioned format of the first build is ignored
+        assertEquals(0, late.slo().restore(Map.of("latency_slo/read/NODE", "2000@" + now), now));
+    }
+
+    /** A suspect run that never became a diagnosis must not stop learning (and persisting) for ever. */
+    @Test
+    public void aSuspectRunWithoutADiagnosisIsRelearnedAndNotRepersisted()
+    {
+        LatencySloBreachDetector d = detector(learning(), 4);
+        ticks(d, 13, 2_000, 100);
+        assertEquals(1, d.slo().toPersist(now).size());
+        assertTrue(ticks(d, 2, 6_000, 100).isEmpty());     // touches the SLO for two evaluations: no diagnosis
+        // then settles at 0.9x the SLO, between clear and raise, for longer than relearn_after (10 minutes here)
+        for (int i = 0; i < 60; i++)
+            assertTrue(tick(d, 5_400, 100).isEmpty());
+        // nothing new learned in those 5 minutes: nothing is written again (the stored time must not be refreshed)
+        assertTrue(d.slo().toPersist(now).isEmpty());
+        assertEquals(2_000, d.slo().baselineMicros(NODE, 0).getAsDouble(), 0);
+        for (int i = 0; i < 100; i++)
+            assertTrue(tick(d, 5_400, 100).isEmpty());
+        assertEquals(5_400, d.slo().baselineMicros(NODE, 0).getAsDouble(), 0);
+        assertEquals(1, d.slo().toPersist(now).size());
+    }
+
+    /** Restored rows not seen again are forgotten; a recreated table does not inherit the old baseline. */
+    @Test
+    public void restoredRowsAgeOutAndARecreatedTableStartsOver()
+    {
+        AutonomicConfig c = learning();
+        ThresholdDetector.Settings s = LatencySloBreachDetector.settings(Map.of("for_evaluations", 1));
+        LatencySlo.Settings ls = LatencySlo.Settings.fromConfig(c, s.maxSubjects, s.raise, s.clear);
+        Map<String, String> stored = Map.of("latency_slo/write/TABLE:ks.t", "v1:1000@" + now + "@id1");
+
+        LatencySlo same = new LatencySlo(ls, subject -> "id1");
+        assertEquals(1, same.restore(stored, now));
+        assertTrue(same.baselineMicros(T, 1).isPresent());
+        now += 600_001;   // relearn_after with no sample of the table
+        same.observe(view, 120_000);
+        assertFalse(same.baselineMicros(T, 1).isPresent());
+
+        LatencySlo recreated = new LatencySlo(ls, subject -> "id2");
+        assertEquals(0, recreated.restore(stored, now));
+
+        // recreated while running: the history of the old table is dropped
+        String[] id = { "id1" };
+        LatencySloBreachDetector d = new LatencySloBreachDetector(s, new LatencySlo(ls, subject -> id[0]));
+        for (int i = 0; i < 13; i++)
+        {
+            now += SENSOR;
+            put(Signals.TABLE_WRITE_LATENCY_P99_MICROS, T, 1_000);
+            put(Signals.TABLE_WRITE_OPS_PER_SEC, T, 50);
+            d.analyze(view);
+        }
+        assertTrue(d.slo().baselineMicros(T, 1).isPresent());
+        id[0] = "id2";
+        now += SENSOR;
+        put(Signals.TABLE_WRITE_LATENCY_P99_MICROS, T, 1_000);
+        put(Signals.TABLE_WRITE_OPS_PER_SEC, T, 50);
+        d.analyze(view);
+        assertFalse(d.slo().baselineMicros(T, 1).isPresent());
+        assertEquals(1, d.slo().samples(T, 1));
+    }
+
+    /** Invalid learned-SLO settings do not break the build of the detectors when neither uses them. */
+    @Test
+    public void invalidLearnedSettingsDoNotMatterWhenBothDetectorsAreDisabled()
+    {
+        AutonomicConfig c = new AutonomicConfig();
+        c.slo.learned_multiplier = 0.5;
+        c.detectors.put(LatencySloBreachDetector.NAME, new java.util.HashMap<>(Map.of("enabled", false)));
+        c.detectors.put(DegradedSelfDetector.NAME, new java.util.HashMap<>(Map.of("enabled", false)));
+        assertTrue(Detectors.build(c).stream().noneMatch(x -> x instanceof LatencySloBreachDetector || x instanceof DegradedSelfDetector));
+    }
+
+    /** An unjudged class's stale p99 is written so that the policies' ratio parses it as 0. */
+    @Test
+    public void anUnjudgedClassIsMarkedInTheEvidence()
+    {
+        LatencySloBreachDetector d = detector(learning(), 1);
+        for (int i = 0; i < 13; i++)
+        {
+            now += SENSOR;
+            put(Signals.CLIENT_READ_LATENCY_P99_MICROS, NODE, 2_000);
+            put(Signals.CLIENT_READ_OPS_PER_SEC, NODE, 100);
+            put(Signals.CLIENT_WRITE_LATENCY_P99_MICROS, NODE, 2_000);
+            put(Signals.CLIENT_WRITE_OPS_PER_SEC, NODE, 100);
+            d.analyze(view);
+        }
+        now += SENSOR;
+        put(Signals.CLIENT_READ_LATENCY_P99_MICROS, NODE, 20_000);
+        put(Signals.CLIENT_READ_OPS_PER_SEC, NODE, 100);
+        put(Signals.CLIENT_WRITE_LATENCY_P99_MICROS, NODE, 51_000);   // decaying p99 of a class that went idle
+        put(Signals.CLIENT_WRITE_OPS_PER_SEC, NODE, 2);
+        Diagnosis x = d.analyze(view).get(0);
+        assertEquals("51000 us (write slo unjudged)", x.evidence.get("client.write_latency_p99_micros"));
+        assertEquals("20000 us (read slo 6000 us)", x.evidence.get("client.read_latency_p99_micros"));
     }
 }
