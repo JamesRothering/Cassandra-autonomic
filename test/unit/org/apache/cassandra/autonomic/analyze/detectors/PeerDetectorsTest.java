@@ -159,6 +159,20 @@ public class PeerDetectorsTest
         if (!Double.isNaN(baselineMicros))
             put(Signals.PEER_REPLY_BASELINE_MICROS, peer, baselineMicros);
         put(Signals.PEER_READ_TIMEOUTS, peer, timeouts);
+        put(Signals.PEER_READ_ATTEMPTS, peer, samples + timeouts);
+    }
+
+    /** As {@link #reply}, with range replies among the attempts, or no new attempts at all ({@code attempts} NaN). */
+    private void replyWithAttempts(Subject peer, double p50Micros, double samples, double ageMs, double baselineMicros, double timeouts, double attempts)
+    {
+        put(Signals.PEER_REPLY_SAMPLES, peer, samples);
+        if (!Double.isNaN(p50Micros))
+            put(Signals.PEER_REPLY_P50_MICROS, peer, p50Micros);
+        put(Signals.PEER_REPLY_NEWEST_AGE_MS, peer, ageMs);
+        put(Signals.PEER_REPLY_BASELINE_MICROS, peer, baselineMicros);
+        put(Signals.PEER_READ_TIMEOUTS, peer, timeouts);
+        if (!Double.isNaN(attempts))
+            put(Signals.PEER_READ_ATTEMPTS, peer, attempts);
     }
 
     private void opinions(Subject peer, int slow, int healthy)
@@ -331,6 +345,99 @@ public class PeerDetectorsTest
             }
             assertTrue(d.analyze(view).isEmpty());
         }
+    }
+
+    // ---- review findings (2026-12-05) ----
+
+    /** This node overloaded: its callbacks expire for every peer. No peer is slow, and degraded_self is raised. */
+    @Test
+    public void timeoutsOnEveryPeerMakeNoPeerSlowAndBlameThisNode()
+    {
+        Detector peer = degradedPeer("for_evaluations", 1);
+        Detector self = self("for_evaluations", 1);
+        for (int i = 0; i < 2; i++)
+        {
+            now += TICK;
+            put(Signals.CLIENT_READ_LATENCY_P99_MICROS, Subject.node(), 120_000);
+            reply(PEERS[0], 3 * MS, 100, 50, 3 * MS, 40);
+            reply(PEERS[1], 3 * MS, 100, 50, 3 * MS, 40);
+            assertTrue(peer.analyze(view).isEmpty());
+        }
+        List<Diagnosis> out = self.analyze(view);
+        assertEquals(1, out.size());
+        assertEquals("degraded_self", out.get(0).type);
+    }
+
+    /** One peer timing out well above the other is still slow on timeouts. */
+    @Test
+    public void timeoutsWellAboveTheOtherPeerMakeItSlow()
+    {
+        Detector d = degradedPeer("for_evaluations", 1);
+        now += TICK;
+        reply(PEERS[0], 3 * MS, 100, 50, 3 * MS, 2);
+        reply(PEERS[1], 3 * MS, 100, 50, 3 * MS, 40);
+        List<Diagnosis> out = d.analyze(view);
+        assertEquals(1, out.size());
+        assertEquals(PEERS[1], out.get(0).subject);
+    }
+
+    /** Range replies count as attempts: 3 timeouts among 100 range scans are not a slow peer. */
+    @Test
+    public void rangeRepliesCountAsAttempts()
+    {
+        Detector d = degradedPeer("for_evaluations", 1);
+        now += TICK;
+        reply(PEERS[0], 3 * MS, 100, 50, 3 * MS, 0);
+        replyWithAttempts(PEERS[1], Double.NaN, 0, 50, 3 * MS, 3, 103);
+        assertTrue(d.analyze(view).isEmpty());
+    }
+
+    /** A slow verdict the other nodes contradict does not excuse this node. */
+    @Test
+    public void contradictedSlowPeerDoesNotWithholdDegradedSelf()
+    {
+        Detector d = self("for_evaluations", 1);
+        now += TICK;
+        put(Signals.CLIENT_READ_LATENCY_P99_MICROS, Subject.node(), 120_000);
+        reply(PEERS[0], 3 * MS, 100, 50, 3 * MS, 0);
+        reply(PEERS[1], 34 * MS, 100, 50, 3 * MS, 0);
+        opinions(PEERS[1], 0, 1);
+        assertEquals(1, d.analyze(view).size());
+    }
+
+    /** Observations count once per interval with new attempts: a refreshed record without new replies is not new. */
+    @Test
+    public void persistenceCountsOnlyIntervalsWithNewReplies()
+    {
+        Detector d = degradedPeer("for_evaluations", 2);
+        now += TICK;
+        reply(PEERS[0], 3 * MS, 100, 50, 3 * MS, 0);
+        replyWithAttempts(PEERS[1], 34 * MS, 10, 50, 3 * MS, 0, 10);  // a few slow replies, then routing avoids it
+        assertTrue(d.analyze(view).isEmpty());
+        for (int i = 0; i < 4; i++)
+        {
+            now += TICK;
+            reply(PEERS[0], 3 * MS, 100, 50, 3 * MS, 0);
+            replyWithAttempts(PEERS[1], 34 * MS, 10, 50 + (i + 1) * TICK, 3 * MS, 0, Double.NaN);
+            assertTrue("evaluation " + i, d.analyze(view).isEmpty());
+        }
+    }
+
+    /** A confirmed diagnosis stays WARN while held, after the other nodes stop opining. */
+    @Test
+    public void confirmedDiagnosisKeepsItsSeverityWhileHeld()
+    {
+        DegradedPeerDetector d = new DegradedPeerDetector(ThresholdDetector.Settings.fromConfig(opts("for_evaluations", 1), "slowness", 1.0),
+                                                          new PeerLatencyRule(new AutonomicConfig.PeerLatencyConfig()), () -> 600_000);
+        assertEquals(Severity.WARN, threeNodeTick(d, 12, 1, 0).get(0).severity);
+        now += TICK;
+        reply(PEERS[0], 3 * MS, 100, 50, 3 * MS, 0);
+        replyWithAttempts(PEERS[1], 12 * MS, 2, TICK, 3 * MS, 0, Double.NaN);
+        opinions(PEERS[1], 0, 0);
+        List<Diagnosis> out = d.analyze(view);
+        assertEquals(1, out.size());
+        assertTrue(out.get(0).evidence.containsKey("held"));
+        assertEquals(Severity.WARN, out.get(0).severity);
     }
 
     @Test

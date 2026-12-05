@@ -31,8 +31,11 @@ import org.apache.cassandra.autonomic.config.AutonomicConfig;
  * the window, with a newest reply older than the window, or without an established history; an unknown peer is never
  * slow by latency and is never a comparison peer. A known peer is slow when its recent median is at least
  * {@code own_ratio} times its own history, at least {@code peer_ratio} times the median of the other known peers
- * (at least one is needed), and at least {@code min_excess} above its history. Independently, a peer is slow when its
- * read timeouts in the window are at least {@code min_timeouts} and {@code timeout_fraction} of its attempts.
+ * (at least one is needed), and at least {@code min_excess} above its history. Independently, a peer is slow on
+ * timeouts when, in the window, it has at least {@code min_timeouts} read timeouts and its timeout fraction (timeouts
+ * over read replies, range replies and timeouts) is at least {@code timeout_fraction} above, and {@code peer_ratio}
+ * times, the median fraction of the other peers with at least {@code min_samples} attempts (at least one is needed).
+ * A node whose callbacks expire for every peer (itself overloaded) therefore makes no peer slow.
  * <p>
  * {@link Verdict#slowness} is 1.0 at the thresholds: the smallest of the three latency margins, or the timeout margin
  * if larger.
@@ -47,14 +50,22 @@ public final class PeerLatencyRule
         public final double newestAgeMillis;
         public final double baselineMicros;
         public final double timeouts;
+        /** Read replies, range replies and timeouts in the window. */
+        public final double attempts;
 
-        public Input(double p50Micros, double samples, double newestAgeMillis, double baselineMicros, double timeouts)
+        public Input(double p50Micros, double samples, double newestAgeMillis, double baselineMicros, double timeouts, double attempts)
         {
             this.p50Micros = p50Micros;
             this.samples = samples;
             this.newestAgeMillis = newestAgeMillis;
             this.baselineMicros = baselineMicros;
             this.timeouts = timeouts;
+            this.attempts = attempts;
+        }
+
+        double timeoutFraction()
+        {
+            return attempts > 0 && !Double.isNaN(timeouts) ? Math.max(0, timeouts) / attempts : 0;
         }
     }
 
@@ -131,11 +142,18 @@ public final class PeerLatencyRule
     public <K> Verdict judge(K peer, Map<K, Input> peers)
     {
         Input in = peers.get(peer);
-        double timeoutMargin = timeoutMargin(in);
         List<Double> others = new ArrayList<>();
+        List<Double> otherFractions = new ArrayList<>();
         for (Map.Entry<K, Input> e : peers.entrySet())
-            if (!e.getKey().equals(peer) && comparable(e.getValue()))
+        {
+            if (e.getKey().equals(peer))
+                continue;
+            if (comparable(e.getValue()))
                 others.add(e.getValue().p50Micros);
+            if (e.getValue().attempts >= config.min_samples)
+                otherFractions.add(e.getValue().timeoutFraction());
+        }
+        double timeoutMargin = timeoutMargin(in, otherFractions);
         double othersMedian = median(others);
         if (!known(in) || others.isEmpty())
         {
@@ -154,14 +172,21 @@ public final class PeerLatencyRule
         return new Verdict(slowness >= 1 ? State.SLOW : State.HEALTHY, slowness, own, vsPeers, excess, othersMedian, timeoutMargin);
     }
 
-    /** Timeouts relative to the timeout threshold; 0 without timeouts. */
-    double timeoutMargin(Input in)
+    /**
+     * Timeouts relative to the timeout thresholds, 1.0 at the thresholds: the smallest of the count margin, the margin
+     * above the other peers' median fraction, and the ratio to it. 0 without timeouts or without another peer.
+     */
+    double timeoutMargin(Input in, List<Double> otherFractions)
     {
-        if (Double.isNaN(in.timeouts) || in.timeouts <= 0)
+        if (Double.isNaN(in.timeouts) || in.timeouts <= 0 || otherFractions.isEmpty() || !(in.attempts > 0))
             return 0;
-        double attempts = in.timeouts + (Double.isNaN(in.samples) ? 0 : in.samples);
-        double needed = Math.max(Math.max(1, config.min_timeouts), config.timeout_fraction * attempts);
-        return in.timeouts / needed;
+        double fraction = in.timeoutFraction();
+        double others = median(otherFractions);
+        double margin = in.timeouts / Math.max(1, config.min_timeouts);
+        margin = Math.min(margin, fraction / (config.timeout_fraction + others));
+        if (others > 0)
+            margin = Math.min(margin, fraction / (config.peer_ratio * others));
+        return margin;
     }
 
     static double median(List<Double> values)

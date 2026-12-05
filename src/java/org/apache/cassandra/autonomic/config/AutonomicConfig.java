@@ -89,7 +89,10 @@ public class AutonomicConfig
         public double peer_ratio = 3.0;
         /** ...and at least this much above its history (reply times have about 2 ms resolution). */
         public DurationSpec.IntMillisecondsBound min_excess = new DurationSpec.IntMillisecondsBound("5ms");
-        /** Slow by timeouts: at least {@code min_timeouts} and this fraction of the attempts in the window. */
+        /**
+         * Slow by timeouts: at least {@code min_timeouts}, and a timeout fraction of the attempts (read replies, range
+         * replies, timeouts) at least this much above, and {@code peer_ratio} times, the other peers' median fraction.
+         */
         public double timeout_fraction = 0.2;
         public int min_timeouts = 3;
         /** Publish this node's opinions in gossip so the other nodes can confirm. */

@@ -157,6 +157,7 @@ public final class Signals
     public static final SignalId PEER_REPLY_NEWEST_AGE_MS = def("peer.reply_newest_age_ms", "ms", "Age of the newest read reply from the peer; absent if none since the layer started");
     public static final SignalId PEER_REPLY_BASELINE_MICROS = def("peer.reply_baseline_micros", "us", "The peer's own history: average of its 10 s medians, frozen while it is slow; absent until established");
     public static final SignalId PEER_READ_TIMEOUTS = def("peer.read_timeouts", "count", "Read requests to the peer that timed out in the window");
+    public static final SignalId PEER_READ_ATTEMPTS = def("peer.read_attempts", "count", "Read replies, range replies and read timeouts of the peer in the window; emitted only for a 10 s interval with new ones");
     public static final SignalId PEER_OPINIONS_SLOW = def("peer.opinions_slow", "count", "Other live nodes whose fresh gossiped opinion is that the peer is slow");
     public static final SignalId PEER_OPINIONS_HEALTHY = def("peer.opinions_healthy", "count", "Other live nodes whose fresh gossiped opinion is that the peer is healthy");
 

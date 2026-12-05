@@ -155,7 +155,7 @@ final class PeerReplyRecordScenario
                 }).drop();
             else if (fault == Fault.DROP)
                 cluster.filters().outbound().verbs(Verb.READ_RSP.id).from(faulty).messagesMatching((from, to, msg) ->
-                    ThreadLocalRandom.current().nextInt(100) < 30).drop();
+                    ThreadLocalRandom.current().nextInt(100) < 50).drop();
             reads(cluster, FAULT_MILLIS, LocalizeString.toLowerCaseLocalized(fault.name()));
             Uninterruptibles.sleepUninterruptibly(10, TimeUnit.SECONDS); // one more sensor interval and evaluation
             stop.set(true);
@@ -208,7 +208,8 @@ final class PeerReplyRecordScenario
                                                        latest(k, Signals.PEER_REPLY_SAMPLES, peer).getAsDouble(),
                                                        latest(k, Signals.PEER_REPLY_NEWEST_AGE_MS, peer).orElse(Double.NaN),
                                                        latest(k, Signals.PEER_REPLY_BASELINE_MICROS, peer).orElse(Double.NaN),
-                                                       latest(k, Signals.PEER_READ_TIMEOUTS, peer).orElse(0)));
+                                                       latest(k, Signals.PEER_READ_TIMEOUTS, peer).orElse(0),
+                                                       latest(k, Signals.PEER_READ_ATTEMPTS, peer).orElse(Double.NaN)));
         }
         StringBuilder sb = new StringBuilder();
         for (Map.Entry<Subject, PeerLatencyRule.Verdict> e : rule.judge(inputs).entrySet())
@@ -220,7 +221,8 @@ final class PeerReplyRecordScenario
               .append(f(in.p50Micros)).append(',').append(f(in.baselineMicros)).append(',').append(f(in.samples)).append(',')
               .append(f(in.newestAgeMillis)).append(',').append(f(in.timeouts)).append(',')
               .append(f(latest(k, Signals.PEER_OPINIONS_SLOW, e.getKey()).orElse(Double.NaN))).append(',')
-              .append(f(latest(k, Signals.PEER_OPINIONS_HEALTHY, e.getKey()).orElse(Double.NaN))).append('\n');
+              .append(f(latest(k, Signals.PEER_OPINIONS_HEALTHY, e.getKey()).orElse(Double.NaN))).append(',')
+              .append(f(v.excessMicros)).append(',').append(f(in.attempts)).append(',').append(f(v.timeoutMargin)).append('\n');
         }
         return sb.toString();
     }
@@ -246,7 +248,7 @@ final class PeerReplyRecordScenario
     // ---- results ----
 
     static final int COL_AT = 0, COL_NODE = 1, COL_PEER = 2, COL_STATE = 3, COL_SLOWNESS = 4, COL_OWN = 5, COL_VS = 6,
-                     COL_P50 = 7, COL_SAMPLES = 9, COL_TIMEOUTS = 11;
+                     COL_P50 = 7, COL_SAMPLES = 9, COL_TIMEOUTS = 11, COL_EXCESS = 14, COL_TIMEOUT_MARGIN = 16;
 
     List<String[]> rows()
     {
@@ -285,7 +287,7 @@ final class PeerReplyRecordScenario
     /** Largest own and peer ratio over samples of healthy (not faulty) peers that were known, after the baseline. */
     double[] largestHealthyRatios()
     {
-        double own = 0, vs = 0, slowness = 0;
+        double own = 0, vs = 0, slowness = 0, excess = 0;
         for (String[] r : rows())
         {
             if ((node(r[COL_PEER]) == faulty && fault != Fault.NONE) || faultyObserver(r))
@@ -295,8 +297,10 @@ final class PeerReplyRecordScenario
             own = Math.max(own, Double.parseDouble(r[COL_OWN]));
             vs = Math.max(vs, Double.parseDouble(r[COL_VS]));
             slowness = Math.max(slowness, Double.parseDouble(r[COL_SLOWNESS]));
+            if (r.length > COL_EXCESS && !r[COL_EXCESS].isEmpty())
+                excess = Math.max(excess, Double.parseDouble(r[COL_EXCESS]) / 1000);
         }
-        return new double[]{ own, vs, slowness };
+        return new double[]{ own, vs, slowness, excess };
     }
 
     void assertNoHealthyNodeFlagged()
@@ -356,7 +360,7 @@ final class PeerReplyRecordScenario
     private void write() throws IOException
     {
         List<String> csv = new ArrayList<>();
-        csv.add("at_ms,observer,peer,state,slowness,own_ratio,peer_ratio,p50_us,baseline_us,samples,newest_age_ms,timeouts,opinions_slow,opinions_healthy");
+        csv.add("at_ms,observer,peer,state,slowness,own_ratio,peer_ratio,p50_us,baseline_us,samples,newest_age_ms,timeouts,opinions_slow,opinions_healthy,excess_us,attempts,timeout_margin");
         synchronized (samples) { csv.addAll(samples); }
         Files.write(dir.resolve("samples.csv"), csv, StandardCharsets.UTF_8);
         List<String> summary = new ArrayList<>();
@@ -365,7 +369,7 @@ final class PeerReplyRecordScenario
         for (int n = 1; n <= nodes; n++)
             summary.add("flags of n" + n + ": " + flags(n));
         double[] h = largestHealthyRatios();
-        summary.add(String.format(Locale.ROOT, "largest healthy own_ratio %.3f, peer_ratio %.3f, slowness %.3f", h[0], h[1], h[2]));
+        summary.add(String.format(Locale.ROOT, "largest healthy own_ratio %.3f, peer_ratio %.3f, slowness %.3f, excess_ms %.3f", h[0], h[1], h[2], h[3]));
         summary.add("stuck snitch pairs (not self, not faulty) " + stuckSnitchPairs());
         summary.add("slow verdicts by the faulty observer (its own delayed outbound path) " + faultyObserverSlowVerdicts());
         summary.add("faulty-peer window samples, max per observer " + faultySamplesByObserver());

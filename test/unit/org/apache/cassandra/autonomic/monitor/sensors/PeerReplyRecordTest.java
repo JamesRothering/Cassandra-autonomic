@@ -255,6 +255,79 @@ public class PeerReplyRecordTest
         assertEquals(1813, t.samples());
     }
 
+    /** The history is a plain mean until established: a slow first interval does not dominate it. */
+    @Test
+    public void historyIsAPlainMeanUntilEstablished()
+    {
+        AutonomicConfig.PeerLatencyConfig cfg = new AutonomicConfig.PeerLatencyConfig();
+        PeerReplyRecorder recorder = new PeerReplyRecorder();
+        recorder.enableForTest();
+        PeerLatencySensor.Track t = new PeerLatencySensor.Track();
+        long now = 0;
+        for (int i = 0; i < 6; i++)
+        {
+            now += 10_000;
+            replies(recorder, a, 50, i == 0 ? 170_000 : 3_000);
+            t.advance(recorder.peers().get(a), now, 120_000);
+            t.learn(false, cfg);
+        }
+        double mean = (PeerReplyRecorder.middle(PeerReplyRecorder.bucket(170_000)) + 5 * PeerReplyRecorder.middle(PeerReplyRecorder.bucket(3_000))) / 6;
+        assertEquals(mean, t.establishedBaseline(cfg), 1);
+        assertTrue(t.establishedBaseline(cfg) < 40_000);
+    }
+
+    /**
+     * End to end from the feed: timeouts recorded as TIMEOUT reach min_timeouts and make the peer slow only when they are
+     * well above the other peer's; timeouts on every peer (this node overloaded) make no peer slow.
+     */
+    @Test
+    public void timeoutPathFromTheFeedToTheVerdict()
+    {
+        AutonomicConfig.PeerLatencyConfig cfg = new AutonomicConfig.PeerLatencyConfig();
+        PeerLatencyRule rule = new PeerLatencyRule(cfg);
+        for (boolean everyPeer : new boolean[]{ false, true })
+        {
+            PeerReplyRecorder recorder = new PeerReplyRecorder();
+            recorder.enableForTest();
+            Map<InetAddressAndPort, PeerLatencySensor.Track> tracks = new HashMap<>();
+            long now = 0;
+            for (int i = 0; i < 6; i++)
+            {
+                now += 10_000;
+                for (InetAddressAndPort p : new InetAddressAndPort[]{ a, b })
+                {
+                    replies(recorder, p, 50, 3_000);
+                    if (p == b || everyPeer)
+                        for (int k = 0; k < (i == 5 ? 100 : 0); k++)
+                            LatencySubscribersFeed.timeout(recorder, p);
+                    PeerLatencySensor.Track t = tracks.computeIfAbsent(p, x -> new PeerLatencySensor.Track());
+                    t.advance(recorder.peers().get(p), now, 120_000);
+                    t.learn(false, cfg);
+                }
+            }
+            Map<InetAddressAndPort, PeerLatencyRule.Input> inputs = new HashMap<>();
+            long approxNow = recorder.peers().get(a).newestNanos();
+            for (InetAddressAndPort p : tracks.keySet())
+                inputs.put(p, PeerLatencySensor.input(tracks.get(p), recorder.peers().get(p), approxNow, cfg));
+            assertEquals(100, inputs.get(b).timeouts, 0);
+            assertEquals(400, inputs.get(b).attempts, 0);
+            Map<InetAddressAndPort, PeerLatencyRule.Verdict> v = rule.judge(inputs);
+            assertEquals(PeerLatencyRule.State.HEALTHY, v.get(a).state);
+            assertEquals(everyPeer ? PeerLatencyRule.State.HEALTHY : PeerLatencyRule.State.SLOW, v.get(b).state);
+        }
+    }
+
+    /** Feeds a timeout the way {@code RequestCallbacks.onExpired} does, through a hub. */
+    private static final class LatencySubscribersFeed
+    {
+        static void timeout(PeerReplyRecorder recorder, InetAddressAndPort peer)
+        {
+            LatencySubscribers hub = new LatencySubscribers();
+            hub.subscribe(recorder);
+            hub.add(peer, 5_000, MILLISECONDS, Source.TIMEOUT);
+        }
+    }
+
     @Test
     public void timeoutsAreCountedApartInTheWindow()
     {

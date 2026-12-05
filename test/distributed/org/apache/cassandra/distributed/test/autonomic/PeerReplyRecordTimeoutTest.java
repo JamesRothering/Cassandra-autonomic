@@ -23,7 +23,7 @@ import org.apache.cassandra.distributed.test.TestBaseImpl;
 
 import static org.apache.cassandra.distributed.test.autonomic.PeerReplyRecordScenario.check;
 
-/** Timeouts on 3 nodes: 30% of node 3's read replies dropped; timeouts are counted apart from reply times, and no healthy node is flagged. See {@link PeerReplyRecordScenario}. */
+/** Timeouts on 3 nodes: 50% of node 3's read replies dropped; timeouts are counted apart from reply times, and no healthy node is flagged. See {@link PeerReplyRecordScenario}. */
 public class PeerReplyRecordTimeoutTest extends TestBaseImpl
 {
     @Test
@@ -35,6 +35,14 @@ public class PeerReplyRecordTimeoutTest extends TestBaseImpl
         long withTimeouts = s.rows().stream().filter(r -> s.node(r[PeerReplyRecordScenario.COL_PEER]) == 3 && !r[PeerReplyRecordScenario.COL_TIMEOUTS].isEmpty()
                                                          && Double.parseDouble(r[PeerReplyRecordScenario.COL_TIMEOUTS]) > 0).count();
         check(withTimeouts > 0, "no observer counted a timeout of node 3");
+        long reachedMinTimeouts = s.rows().stream().filter(r -> s.node(r[PeerReplyRecordScenario.COL_PEER]) == 3 && !r[PeerReplyRecordScenario.COL_TIMEOUTS].isEmpty()
+                                                              && Double.parseDouble(r[PeerReplyRecordScenario.COL_TIMEOUTS]) >= 3).count();
+        s.log("samples of node 3 with at least min_timeouts (3) timeouts: " + reachedMinTimeouts + "; slow by timeouts: "
+              + s.rows().stream().filter(r -> s.node(r[PeerReplyRecordScenario.COL_PEER]) == 3 && r.length > PeerReplyRecordScenario.COL_TIMEOUT_MARGIN
+                                              && !r[PeerReplyRecordScenario.COL_TIMEOUT_MARGIN].isEmpty()
+                                              && Double.parseDouble(r[PeerReplyRecordScenario.COL_TIMEOUT_MARGIN]) >= 1).count()
+              + "; flags of node 3: " + s.flags(3));
+        check(reachedMinTimeouts > 0, "no observer reached min_timeouts for node 3");
         check(s.rows().stream().noneMatch(r -> s.node(r[PeerReplyRecordScenario.COL_PEER]) != 3 && !r[PeerReplyRecordScenario.COL_TIMEOUTS].isEmpty()
                                                && Double.parseDouble(r[PeerReplyRecordScenario.COL_TIMEOUTS]) > 0), "a healthy peer has timeouts");
     }

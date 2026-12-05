@@ -3098,7 +3098,8 @@ storage_compatibility_mode: NONE
 #     own_ratio: 3.0               # slow: median at least 3x its own history,
 #     peer_ratio: 3.0              # at least 3x the median of the other known peers,
 #     min_excess: 5ms              # and at least 5 ms above its history (reply times have ~2 ms resolution)
-#     timeout_fraction: 0.2        # or slow by timeouts: at least min_timeouts and this fraction of attempts
+#     timeout_fraction: 0.2        # or slow by timeouts: at least min_timeouts, and a timeout fraction this much above
+#                                  # (and peer_ratio times) the other peers' median fraction
 #     min_timeouts: 3
 #     publish_opinions: true       # gossip this node's opinion of each peer (ApplicationState X2) for confirmation
 #   sampling:

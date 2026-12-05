@@ -92,7 +92,8 @@ abstract class PeerDetector extends ThresholdDetector
                                                     samples.getAsDouble(),
                                                     latestWithin(Signals.PEER_REPLY_NEWEST_AGE_MS, peer, knowledge).orElse(Double.NaN),
                                                     latestWithin(Signals.PEER_REPLY_BASELINE_MICROS, peer, knowledge).orElse(Double.NaN),
-                                                    latestWithin(Signals.PEER_READ_TIMEOUTS, peer, knowledge).orElse(0)));
+                                                    latestWithin(Signals.PEER_READ_TIMEOUTS, peer, knowledge).orElse(0),
+                                                    latestWithin(Signals.PEER_READ_ATTEMPTS, peer, knowledge).orElse(samples.getAsDouble())));
         }
         return out;
     }

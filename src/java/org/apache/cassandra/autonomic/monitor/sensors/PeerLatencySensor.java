@@ -75,7 +75,8 @@ public class PeerLatencySensor implements Sensor
 
     private static final Set<SignalId> SIGNALS = Set.of(
         Signals.PEER_REPLY_P50_MICROS, Signals.PEER_REPLY_SAMPLES, Signals.PEER_REPLY_NEWEST_AGE_MS,
-        Signals.PEER_REPLY_BASELINE_MICROS, Signals.PEER_READ_TIMEOUTS, Signals.PEER_OPINIONS_SLOW, Signals.PEER_OPINIONS_HEALTHY);
+        Signals.PEER_REPLY_BASELINE_MICROS, Signals.PEER_READ_TIMEOUTS, Signals.PEER_READ_ATTEMPTS, Signals.PEER_OPINIONS_SLOW,
+        Signals.PEER_OPINIONS_HEALTHY);
 
     /** One 10 s interval of one peer. */
     private static final class Interval
@@ -83,12 +84,22 @@ public class PeerLatencySensor implements Sensor
         final long atMillis;
         final long[] replies;
         final long timeouts;
+        final long ranges;
 
-        Interval(long atMillis, long[] replies, long timeouts)
+        Interval(long atMillis, long[] replies, long timeouts, long ranges)
         {
             this.atMillis = atMillis;
             this.replies = replies;
             this.timeouts = timeouts;
+            this.ranges = ranges;
+        }
+
+        long count()
+        {
+            long n = 0;
+            for (long v : replies)
+                n += v;
+            return n;
         }
     }
 
@@ -96,8 +107,11 @@ public class PeerLatencySensor implements Sensor
     @VisibleForTesting
     static final class Track
     {
+        /** Host id the history belongs to; a replaced node at the same address starts a new track. */
+        String hostId;
         private long[] previous;
         private long previousTimeouts;
+        private long previousRanges;
         private final ArrayDeque<Interval> window = new ArrayDeque<>();
         private Interval latest;
         double baselineMicros = Double.NaN;
@@ -115,9 +129,12 @@ public class PeerLatencySensor implements Sensor
             for (int i = 0; i < cur.length; i++)
                 delta[i] = previous == null ? cur[i] : Math.max(0, cur[i] - previous[i]);
             long dt = previous == null ? timeouts : Math.max(0, timeouts - previousTimeouts);
+            long ranges = c.ranges();
+            long dr = previous == null ? ranges : Math.max(0, ranges - previousRanges);
             previous = cur;
             previousTimeouts = timeouts;
-            latest = new Interval(nowMillis, delta, dt);
+            previousRanges = ranges;
+            latest = new Interval(nowMillis, delta, dt, dr);
             window.addLast(latest);
             while (!window.isEmpty() && window.peekFirst().atMillis <= nowMillis - windowMillis)
                 window.removeFirst();
@@ -140,6 +157,22 @@ public class PeerLatencySensor implements Sensor
                 cur[i] = c.replies(i);
             previous = cur;
             previousTimeouts = c.timeouts();
+            previousRanges = c.ranges();
+        }
+
+        /** Whether the newest interval brought new read replies, range replies or timeouts. */
+        boolean latestHasAttempts()
+        {
+            return latest != null && latest.count() + latest.ranges + latest.timeouts > 0;
+        }
+
+        /** Read replies, range replies and timeouts in the window. */
+        long attempts()
+        {
+            long n = 0;
+            for (Interval i : window)
+                n += i.count() + i.ranges + i.timeouts;
+            return n;
         }
 
         long samples()
@@ -198,9 +231,10 @@ public class PeerLatencySensor implements Sensor
             if (n < Math.max(1, config.interval_min_samples))
                 return;
             double m = median(latest.replies);
-            if (Double.isNaN(baselineMicros))
+            if (Double.isNaN(baselineMicros) || baselineIntervals < config.baseline_min_intervals)
             {
-                baselineMicros = m;
+                // plain mean until established, so the first interval does not dominate the history
+                baselineMicros = Double.isNaN(baselineMicros) ? m : (baselineMicros * baselineIntervals + m) / (baselineIntervals + 1);
             }
             else
             {
@@ -310,7 +344,14 @@ public class PeerLatencySensor implements Sensor
                 tracks.remove(peer);
                 continue;
             }
-            Track t = tracks.computeIfAbsent(peer, p -> new Track());
+            String hostId = PeerSensor.peerId(directory, peer);
+            Track t = tracks.get(peer);
+            if (t == null || !hostId.equals(t.hostId))
+            {
+                t = new Track();
+                t.hostId = hostId;
+                tracks.put(peer, t);
+            }
             if (!state.isAlive())
             {
                 t.clearWindow(e.getValue());
@@ -338,6 +379,10 @@ public class PeerLatencySensor implements Sensor
             emit(sink, Signals.PEER_REPLY_P50_MICROS, subject, now, in.p50Micros);
             emit(sink, Signals.PEER_REPLY_BASELINE_MICROS, subject, now, in.baselineMicros);
             emit(sink, Signals.PEER_READ_TIMEOUTS, subject, now, in.timeouts);
+            // only for an interval with new attempts: the detector counts one observation per such interval, so a peer
+            // that routing stopped reading cannot reach for_evaluations on the same few replies
+            if (t.latestHasAttempts())
+                emit(sink, Signals.PEER_READ_ATTEMPTS, subject, now, in.attempts);
             int[] o = opinions.getOrDefault(id, new int[2]);
             emit(sink, Signals.PEER_OPINIONS_SLOW, subject, now, o[0]);
             emit(sink, Signals.PEER_OPINIONS_HEALTHY, subject, now, o[1]);
@@ -353,7 +398,7 @@ public class PeerLatencySensor implements Sensor
     {
         long newest = c.newestNanos();
         double age = newest == 0 ? Double.NaN : Math.max(0, (approxNowNanos - newest) / 1e6);
-        return new PeerLatencyRule.Input(t.recentP50(Math.max(1, cfg.min_samples)), t.samples(), age, t.establishedBaseline(cfg), t.timeouts());
+        return new PeerLatencyRule.Input(t.recentP50(Math.max(1, cfg.min_samples)), t.samples(), age, t.establishedBaseline(cfg), t.timeouts(), t.attempts());
     }
 
     /** Counts, per peer host id, the other live nodes whose fresh opinion is S ([0]) or H ([1]). */

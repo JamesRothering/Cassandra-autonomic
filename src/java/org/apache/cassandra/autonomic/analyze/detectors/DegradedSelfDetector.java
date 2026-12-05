@@ -34,9 +34,10 @@ import org.apache.cassandra.autonomic.monitor.sensors.Signals;
 /**
  * This node's own coordinator p99 latency (worse of read and write) as a multiple of the SLO, at least
  * {@code slo_multiple} (default 1.0), when the peers do not explain it (FM-CLU-03): while any live peer is slow by
- * {@link PeerLatencyRule} on the layer's own reply record, a slow replica is the likelier cause, the measurement is
- * withheld and the node is not blamed. With no peer known to the record (too few or too old replies) the node cannot
- * be compared and nothing is reported. Before decision 11 this used dynamic snitch scores, which stay stuck on a peer
+ * {@link PeerLatencyRule} on the layer's own reply record, and not contradicted by every other node's opinion, a slow
+ * replica is the likelier cause, the measurement is withheld and the node is not blamed; but when every known peer is
+ * slow, this node is the common factor and is judged. With no peer known to the record (too few or too old replies)
+ * the node cannot be compared and nothing is reported. Before decision 11 this used dynamic snitch scores, which stay stuck on a peer
  * the snitch avoids. Subject is the node.
  */
 public class DegradedSelfDetector extends PeerDetector
@@ -50,6 +51,7 @@ public class DegradedSelfDetector extends PeerDetector
     private final PeerLatencyRule rule;
     private int peersKnown;
     private int peersSlow;
+    private int peersExplaining;
 
     public DegradedSelfDetector(Settings settings, AutonomicConfig.SloConfig slo, PeerLatencyRule rule)
     {
@@ -68,7 +70,8 @@ public class DegradedSelfDetector extends PeerDetector
     public Set<SignalId> requires()
     {
         return Set.of(LATENCY[0], LATENCY[1], Signals.PEER_REPLY_P50_MICROS, Signals.PEER_REPLY_SAMPLES, Signals.PEER_REPLY_NEWEST_AGE_MS,
-                      Signals.PEER_REPLY_BASELINE_MICROS, Signals.PEER_READ_TIMEOUTS, Signals.PEER_ALIVE);
+                      Signals.PEER_REPLY_BASELINE_MICROS, Signals.PEER_READ_TIMEOUTS, Signals.PEER_READ_ATTEMPTS, Signals.PEER_ALIVE,
+                      Signals.PEER_OPINIONS_SLOW, Signals.PEER_OPINIONS_HEALTHY);
     }
 
     @Override
@@ -77,13 +80,24 @@ public class DegradedSelfDetector extends PeerDetector
         Map<Subject, PeerLatencyRule.Input> inputs = replyInputs(knowledge);
         peersKnown = 0;
         peersSlow = 0;
-        for (PeerLatencyRule.Verdict v : rule.judge(inputs).values())
+        peersExplaining = 0;
+        for (Map.Entry<Subject, PeerLatencyRule.Verdict> e : rule.judge(inputs).entrySet())
         {
+            PeerLatencyRule.Verdict v = e.getValue();
             if (v.state != PeerLatencyRule.State.UNKNOWN)
                 peersKnown++;
-            if (v.state == PeerLatencyRule.State.SLOW)
-                peersSlow++;
+            if (v.state != PeerLatencyRule.State.SLOW)
+                continue;
+            peersSlow++;
+            // a slow verdict the other nodes contradict is this node's path, not the peer: it explains nothing
+            double agree = latestWithin(Signals.PEER_OPINIONS_SLOW, e.getKey(), knowledge).orElse(0);
+            double disagree = latestWithin(Signals.PEER_OPINIONS_HEALTHY, e.getKey(), knowledge).orElse(0);
+            if (!(agree == 0 && disagree >= 1))
+                peersExplaining++;
         }
+        // every known peer slow means this node is the common factor (FM-CLU-03), not a peer
+        if (peersExplaining > 0 && peersSlow >= peersKnown)
+            peersExplaining = 0;
     }
 
     @Override
@@ -100,7 +114,7 @@ public class DegradedSelfDetector extends PeerDetector
     @Override
     protected OptionalDouble measure(Subject subject, KnowledgeView knowledge)
     {
-        if (peersKnown < minPeers || peersSlow > 0)
+        if (peersKnown < minPeers || peersExplaining > 0)
             return OptionalDouble.empty();
         double worst = Double.NaN;
         for (int op = 0; op < 2; op++)
@@ -136,5 +150,6 @@ public class DegradedSelfDetector extends PeerDetector
         }
         evidence.put("peers_known", Integer.toString(peersKnown));
         evidence.put("peers_slow", Integer.toString(peersSlow));
+        evidence.put("peers_explaining", Integer.toString(peersExplaining));
     }
 }

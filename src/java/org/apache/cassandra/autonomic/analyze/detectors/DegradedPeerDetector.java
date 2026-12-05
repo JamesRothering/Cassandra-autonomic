@@ -78,12 +78,14 @@ public class DegradedPeerDetector extends PeerDetector
         final double value;
         final long observedAtMillis;
         final long sinceMillis;
+        final Confirmation confirmation;
 
-        Held(double value, long observedAtMillis, long sinceMillis)
+        Held(double value, long observedAtMillis, long sinceMillis, Confirmation confirmation)
         {
             this.value = value;
             this.observedAtMillis = observedAtMillis;
             this.sinceMillis = sinceMillis;
+            this.confirmation = confirmation;
         }
     }
 
@@ -126,7 +128,7 @@ public class DegradedPeerDetector extends PeerDetector
     public Set<SignalId> requires()
     {
         return Set.of(Signals.PEER_REPLY_P50_MICROS, Signals.PEER_REPLY_SAMPLES, Signals.PEER_REPLY_NEWEST_AGE_MS,
-                      Signals.PEER_REPLY_BASELINE_MICROS, Signals.PEER_READ_TIMEOUTS, Signals.PEER_OPINIONS_SLOW,
+                      Signals.PEER_REPLY_BASELINE_MICROS, Signals.PEER_READ_TIMEOUTS, Signals.PEER_READ_ATTEMPTS, Signals.PEER_OPINIONS_SLOW,
                       Signals.PEER_OPINIONS_HEALTHY, Signals.PEER_ALIVE, Signals.PEER_SNITCH_SCORE);
     }
 
@@ -178,10 +180,13 @@ public class DegradedPeerDetector extends PeerDetector
             }
             observedAt(h.observedAtMillis);
             holding.put(subject, true);
-            confirmation.put(subject, confirmation(subject, knowledge));
+            // a confirmed diagnosis keeps its severity while held: the other nodes avoid the peer too and stop opining
+            Confirmation current = confirmation(subject, knowledge);
+            confirmation.put(subject, h.confirmation == Confirmation.CONFIRMED ? Confirmation.CONFIRMED : current);
             return OptionalDouble.of(h.value);
         }
-        Series s = knowledge.series(Signals.PEER_REPLY_SAMPLES, subject, settings().maxSignalAgeMillis);
+        // one observation per 10 s interval with new attempts (the sensor emits read_attempts only then)
+        Series s = knowledge.series(Signals.PEER_READ_ATTEMPTS, subject, settings().maxSignalAgeMillis);
         if (s.isEmpty())
             return OptionalDouble.empty();
         long at = s.times[s.size() - 1];
@@ -195,7 +200,10 @@ public class DegradedPeerDetector extends PeerDetector
             held.remove(subject);
             return OptionalDouble.empty();
         }
-        held.put(subject, new Held(v.slowness, at, now));
+        Held previous = held.get(subject);
+        Confirmation kept = v.state == PeerLatencyRule.State.SLOW && previous != null && previous.confirmation == Confirmation.CONFIRMED
+                            ? Confirmation.CONFIRMED : c;
+        held.put(subject, new Held(v.slowness, at, now, kept));
         return OptionalDouble.of(v.slowness);
     }
 
