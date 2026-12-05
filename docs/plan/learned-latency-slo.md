@@ -115,3 +115,10 @@ degradation starts, and does not move while the breach is open. Runs with the co
 In every run the degraded read p99 was 379 to 455 ms (the in-JVM node's read stage queues behind the 20 ms reads), so
 the breach is far above any SLO; the test does not measure how small a slowdown the learned SLO detects. Healthy
 spread: 1.20 to 1.44x the baseline in 6 of 7 runs, 2.07x in the warming-up run 2, against the 3x multiplier.
+
+Scenario tests changed to set an operator SLO (50 ms read, 20 ms write, the old defaults), run once each on JDK 17
+after the change: `LoadSpikeScenarioTest` 2/2 pass, `RequestThrottleTest` 1/1 pass, `RealLoadSpikeScenarioTest`
+failed the first run and passed the rerun. The first run's log was overwritten by the next test before it was kept,
+so its cause is **unknown**; the test was 5/10 in the T7.11 recorded run (`docs/deliverables/D7-verification.md:85`).
+With an operator SLO equal to the old default the detector judges the same values as before (assumption from the
+code: the learned SLO is not used when an operator SLO is set, `LatencySlo.sloMicros`).
