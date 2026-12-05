@@ -93,6 +93,7 @@ import org.apache.cassandra.autonomic.monitor.sensors.DiskSensor;
 import org.apache.cassandra.autonomic.monitor.sensors.GcSensor;
 import org.apache.cassandra.autonomic.monitor.sensors.HotPartitionSensor;
 import org.apache.cassandra.autonomic.monitor.sensors.LayoutSensor;
+import org.apache.cassandra.autonomic.monitor.sensors.PeerLatencySensor;
 import org.apache.cassandra.autonomic.monitor.sensors.PeerSensor;
 import org.apache.cassandra.autonomic.monitor.sensors.Signals;
 import org.apache.cassandra.autonomic.monitor.sensors.TableSensor;
@@ -181,7 +182,7 @@ public class AutonomicService implements AutonomicServiceMBean
     private static List<Sensor> productionSensors()
     {
         return Arrays.asList(new TableSensor(), new ClientRequestSensor(), new ThreadPoolSensor(), new CompactionSensor(),
-                             new DiskSensor(), new GcSensor(), new CacheSensor(), new CpuSensor(), new PeerSensor(), new HotPartitionSensor(), new LayoutSensor());
+                             new DiskSensor(), new GcSensor(), new CacheSensor(), new CpuSensor(), new PeerSensor(), new PeerLatencySensor(), new HotPartitionSensor(), new LayoutSensor());
     }
 
     private static Correlator productionCorrelator()

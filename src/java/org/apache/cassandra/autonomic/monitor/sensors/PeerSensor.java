@@ -118,7 +118,8 @@ public class PeerSensor implements Sensor
         }
     }
 
-    private static String peerId(Directory directory, InetAddressAndPort endpoint)
+    /** Host id of the endpoint, or its address when the host id is unknown. */
+    static String peerId(Directory directory, InetAddressAndPort endpoint)
     {
         NodeId id = directory.peerId(endpoint);
         if (id != null)

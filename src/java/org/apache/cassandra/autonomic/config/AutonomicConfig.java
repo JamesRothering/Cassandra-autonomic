@@ -45,6 +45,7 @@ public class AutonomicConfig
     public DurationSpec.IntSecondsBound history_ttl = new DurationSpec.IntSecondsBound("30d");
 
     public final SloConfig slo = new SloConfig();
+    public final PeerLatencyConfig peer_latency = new PeerLatencyConfig();
     public final SamplingConfig sampling = new SamplingConfig();
     public final SafetyConfig safety = new SafetyConfig();
     public final CacheConfig cache = new CacheConfig();
@@ -64,6 +65,35 @@ public class AutonomicConfig
     {
         public DurationSpec.IntMillisecondsBound read_latency_p99 = new DurationSpec.IntMillisecondsBound("50ms");
         public DurationSpec.IntMillisecondsBound write_latency_p99 = new DurationSpec.IntMillisecondsBound("20ms");
+    }
+
+    /**
+     * The layer's own record of peer read reply times (FM-CLU-02, decision 11) and the rule that calls a peer slow.
+     * The thresholds are assumptions until checked by healthy in-JVM runs ({@code docs/plan/peer-reply-record.md}).
+     */
+    public static class PeerLatencyConfig
+    {
+        /** Reply times and timeouts are judged over this recent window. */
+        public DurationSpec.IntSecondsBound window = new DurationSpec.IntSecondsBound("120s");
+        /** Half-life of each peer's own history (an exponential average of its 10 s medians). */
+        public DurationSpec.IntSecondsBound baseline_half_life = new DurationSpec.IntSecondsBound("10m");
+        /** Fewer replies than this in the window: the peer is unknown, never slow by latency. */
+        public int min_samples = 8;
+        /** A 10 s interval feeds the history only with at least this many replies. */
+        public int interval_min_samples = 3;
+        /** The history counts only after this many such intervals. */
+        public int baseline_min_intervals = 6;
+        /** Slow: recent median at least this multiple of the peer's own history... */
+        public double own_ratio = 3.0;
+        /** ...and at least this multiple of the median of the other known peers... */
+        public double peer_ratio = 3.0;
+        /** ...and at least this much above its history (reply times have about 2 ms resolution). */
+        public DurationSpec.IntMillisecondsBound min_excess = new DurationSpec.IntMillisecondsBound("5ms");
+        /** Slow by timeouts: at least {@code min_timeouts} and this fraction of the attempts in the window. */
+        public double timeout_fraction = 0.2;
+        public int min_timeouts = 3;
+        /** Publish this node's opinions in gossip so the other nodes can confirm. */
+        public boolean publish_opinions = true;
     }
 
     public static class SamplingConfig
