@@ -31,6 +31,7 @@ import net.bytebuddy.dynamic.loading.ClassLoadingStrategy;
 import net.bytebuddy.implementation.MethodDelegation;
 import net.bytebuddy.implementation.bind.annotation.SuperCall;
 import net.bytebuddy.implementation.bind.annotation.This;
+
 import org.junit.Test;
 
 import org.apache.cassandra.autonomic.AutonomicService;
@@ -242,15 +243,20 @@ public class LearnedLatencySloRealNodeTest extends TestBaseImpl
                     breach = nodeBreach(cluster);
                 }
                 long breachAfter = System.currentTimeMillis() - slowFrom;
+                double[] atBreach = learned(cluster, 0);
                 Thread.sleep(15_000);   // the breach stays open; nothing is learned meanwhile
                 double[] during = learned(cluster, 0);
-                System.out.printf("LEARNED_SLO degraded: breach after %d ms: %s; read p99 %s; learned read slo before %.0f us, 15 s into the breach %.0f us%n",
+                System.out.printf("LEARNED_SLO degraded: breach after %d ms: %s; read p99 %s; learned read slo before the delay %.0f us, at the breach %.0f us, 15 s into it %.0f us%n",
                                   breachAfter, Arrays.deepToString(breach), Arrays.toString(series(cluster, Signals.CLIENT_READ_LATENCY_P99_MICROS, breachAfter + 15_000)),
-                                  read[1], during[1]);
+                                  read[1], atBreach[1], during[1]);
                 @SuppressWarnings("unchecked")
                 Map<String, String> evidence = (Map<String, String>) breach[3];
                 assertEquals(evidence.toString(), "learned", evidence.get("read_slo_source"));
-                assertEquals("the learned SLO moved during the breach", read[1], during[1], 0.0);
+                // a p99 sample taken just after the delay began still describes the healthy reads (the p99 covers the
+                // last ~90 s) and may be learned, moving the median by at most a bucket (buckets are ~20% apart); a
+                // degraded sample (here ~100x the baseline) must not be, and nothing moves while the breach is open
+                assertTrue("the learned SLO rose with the degradation: " + read[1] + " -> " + atBreach[1], atBreach[1] <= 1.25 * read[1]);
+                assertEquals("the learned SLO moved during the breach", atBreach[1], during[1], 0.0);
             }
             finally
             {

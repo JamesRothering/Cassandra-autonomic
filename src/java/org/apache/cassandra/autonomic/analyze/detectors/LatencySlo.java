@@ -34,6 +34,7 @@ import org.apache.cassandra.autonomic.model.Diagnosis;
 import org.apache.cassandra.autonomic.model.SignalId;
 import org.apache.cassandra.autonomic.model.Subject;
 import org.apache.cassandra.autonomic.monitor.sensors.Signals;
+import org.apache.cassandra.utils.LocalizeString;
 
 /**
  * The latency SLO of each request class (read, write) of each subject: the node (coordinator latency) and each table
@@ -433,7 +434,7 @@ public class LatencySlo
     public void addEvidence(Subject subject, int op, Map<String, String> evidence)
     {
         String p = OPS[op] + "_slo";
-        evidence.put(p + "_source", source(subject, op).name().toLowerCase(Locale.ROOT));
+        evidence.put(p + "_source", LocalizeString.toLowerCaseLocalized(source(subject, op).name(), Locale.ROOT));
         learnedSloMicros(subject, op).ifPresent(v -> evidence.put(p + "_learned_micros", format(v)));
         baselineMicros(subject, op).ifPresent(v -> evidence.put(p + "_baseline_micros", format(v)));
     }
