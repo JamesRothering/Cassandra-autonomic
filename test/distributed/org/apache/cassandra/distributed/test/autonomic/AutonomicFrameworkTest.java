@@ -48,7 +48,8 @@ public class AutonomicFrameworkTest extends TestBaseImpl
                                                                          "system_views.autonomic_signals",
                                                                          "system_views.autonomic_diagnoses",
                                                                          "system_views.autonomic_actions",
-                                                                         "system_views.autonomic_cluster_ledger");
+                                                                         "system_views.autonomic_cluster_ledger",
+                                                                         "system_views.autonomic_layouts");
 
     /** Criterion 1: nothing active and no tables beyond the knowledge store and virtual tables. */
     @Test

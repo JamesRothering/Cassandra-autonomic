@@ -258,6 +258,26 @@ public class RepairOverdueDetectorTest
     }
 
     @Test
+    public void aHostWithoutARecordIsNotReportedAsNeverRepaired()
+    {
+        RepairOverdueDetector d = detector();
+        finished.put(B, now - 3 * HOUR);
+        tick(d);
+        assertEquals(1, tick(d).size());
+        unreadable = true;
+        // the snapshot ages out (max_signal_age_ms 30 s): the host has no record, though it did repair
+        tick(d);
+        tick(d);
+        tick(d);
+        Subject b = Subject.peer(B.toString());
+        String summary = d.summary(b, 3.0);
+        assertTrue(summary, summary.contains("No FULL repair record is available") && !summary.contains("never"));
+        Map<String, String> evidence = new HashMap<>();
+        d.addEvidence(b, 3.0, evidence, view);
+        assertEquals("unavailable", evidence.get("last_repair_finish_ms"));
+    }
+
+    @Test
     public void stopCancelsThePendingReadAndSchedulesNothingFurther() throws Exception
     {
         RepairOverdueDetector d = detector();
