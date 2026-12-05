@@ -34,6 +34,7 @@ import org.apache.cassandra.autonomic.model.Observation;
 import org.apache.cassandra.autonomic.model.Severity;
 import org.apache.cassandra.autonomic.model.SignalId;
 import org.apache.cassandra.autonomic.model.Subject;
+import org.apache.cassandra.autonomic.monitor.sensors.PeerLatencyRule;
 import org.apache.cassandra.autonomic.monitor.sensors.Signals;
 
 import static org.junit.Assert.assertEquals;
@@ -138,49 +139,220 @@ public class PeerDetectorsTest
         assertTrue(d.analyze(view).isEmpty());
     }
 
-    // ---- degraded_peer ----
+    // ---- degraded_peer (decision 11: the layer's own reply record; G-3: works from 2 peers) ----
 
-    @Test
-    public void degradedPeerByScoreAgainstMedian()
+    private static final double MS = 1000;
+
+    private static Detector degradedPeer(Object... kv)
     {
-        Detector d = DegradedPeerDetector.fromConfig(opts("for_evaluations", 2));
-        assertTrue(tick(d, Signals.PEER_SNITCH_SCORE, 0.1, 0.1, 0.12, 0.1).isEmpty());
-        assertTrue(tick(d, Signals.PEER_SNITCH_SCORE, 0.1, 0.1, 0.12, 0.1).isEmpty());
-        assertTrue(tick(d, Signals.PEER_SNITCH_SCORE, 0.1, 0.1, 0.12, 0.5).isEmpty()); // 1 of 2
-        put(Signals.PEER_SEVERITY, PEERS[3], 0.5);
-        List<Diagnosis> out = tick(d, Signals.PEER_SNITCH_SCORE, 0.1, 0.1, 0.12, 0.5);
-        assertEquals(1, out.size());
-        Diagnosis x = out.get(0);
-        assertEquals("degraded_peer", x.type);
-        assertEquals(PEERS[3], x.subject);
-        assertEquals(Severity.CRITICAL, x.severity); // 4.5x median 0.11
-        assertEquals("0.5000", x.evidence.get("peer.snitch_score"));
-        assertEquals("0.1100", x.evidence.get("median_snitch_score"));
-        assertEquals("0.5000", x.evidence.get("peer.severity"));
+        return DegradedPeerDetector.fromConfig(opts(kv), new AutonomicConfig.PeerLatencyConfig());
+    }
+
+    /** A fresh reply record for one peer: median, samples, newest age, history, timeouts. */
+    private void reply(Subject peer, double p50Micros, double samples, double ageMs, double baselineMicros, double timeouts)
+    {
+        put(Signals.PEER_REPLY_SAMPLES, peer, samples);
+        if (!Double.isNaN(p50Micros))
+            put(Signals.PEER_REPLY_P50_MICROS, peer, p50Micros);
+        if (!Double.isNaN(ageMs))
+            put(Signals.PEER_REPLY_NEWEST_AGE_MS, peer, ageMs);
+        if (!Double.isNaN(baselineMicros))
+            put(Signals.PEER_REPLY_BASELINE_MICROS, peer, baselineMicros);
+        put(Signals.PEER_READ_TIMEOUTS, peer, timeouts);
+    }
+
+    private void opinions(Subject peer, int slow, int healthy)
+    {
+        put(Signals.PEER_OPINIONS_SLOW, peer, slow);
+        put(Signals.PEER_OPINIONS_HEALTHY, peer, healthy);
+    }
+
+    /** 3 nodes: this node sees two peers, p1 healthy at 3 ms, p2 at {@code p2Ms} against its 3 ms history. */
+    private List<Diagnosis> threeNodeTick(Detector d, double p2Ms, int agree, int disagree)
+    {
+        now += TICK;
+        reply(PEERS[0], 3 * MS, 100, 50, 3 * MS, 0);
+        reply(PEERS[1], p2Ms * MS, 100, 50, 3 * MS, 0);
+        opinions(PEERS[0], 0, 0);
+        opinions(PEERS[1], agree, disagree);
+        return d.analyze(view);
     }
 
     @Test
-    public void healthyPeersAndTooFewPeersDoNotTrigger()
+    public void slowPeerOnThreeNodesUnconfirmedIsInfo()
     {
-        Detector d = DegradedPeerDetector.fromConfig(opts("for_evaluations", 1));
-        assertTrue(tick(d, Signals.PEER_SNITCH_SCORE, 0.1, 0.12, 0.15, 0.19).isEmpty());
-        now += 200_000;
-        assertTrue(tick(d, Signals.PEER_SNITCH_SCORE, 0.1, 0.9).isEmpty());
+        Detector d = degradedPeer("for_evaluations", 2);
+        assertTrue(threeNodeTick(d, 34, 0, 0).isEmpty());
+        List<Diagnosis> out = threeNodeTick(d, 34, 0, 0);
+        assertEquals(1, out.size());
+        Diagnosis x = out.get(0);
+        assertEquals("degraded_peer", x.type);
+        assertEquals(PEERS[1], x.subject);
+        assertEquals(Severity.INFO, x.severity);
+        assertEquals("unconfirmed", x.evidence.get("confirmation"));
+        assertEquals(0.5, x.confidence, 0);
+        assertEquals("11.33", x.evidence.get("own_ratio").split(" ")[0]);
+        assertEquals("34000", x.evidence.get("peer.reply_p50_micros"));
+    }
+
+    @Test
+    public void confirmedSlowPeerIsWarnOrCritical()
+    {
+        Detector d = degradedPeer("for_evaluations", 1);
+        List<Diagnosis> out = threeNodeTick(d, 12, 1, 0); // 4x own, 4x other, 9 ms excess: slowness 1.33
+        assertEquals(1, out.size());
+        assertEquals(Severity.WARN, out.get(0).severity);
+        assertEquals("confirmed", out.get(0).evidence.get("confirmation"));
+        out = threeNodeTick(d, 34, 1, 0);                    // slowness 3.78
+        assertEquals(Severity.CRITICAL, out.get(0).severity);
+    }
+
+    @Test
+    public void contradictedSlowPeerIsNotRaised()
+    {
+        Detector d = degradedPeer("for_evaluations", 1);
+        assertTrue(threeNodeTick(d, 34, 0, 1).isEmpty());
+        assertTrue(threeNodeTick(d, 34, 1, 2).isEmpty());
+    }
+
+    @Test
+    public void unknownPeersAreNeverSlow()
+    {
+        Detector d = degradedPeer("for_evaluations", 1);
+        // the 9-node false positive: one slow start-up reply, then no reads (count 1, old)
+        now += TICK;
+        reply(PEERS[0], 3 * MS, 100, 50, 3 * MS, 0);
+        reply(PEERS[1], 3 * MS, 100, 50, 3 * MS, 0);
+        reply(PEERS[2], 170 * MS, 1, 230_000, Double.NaN, 0);
+        assertTrue(d.analyze(view).isEmpty());
+        // enough samples but the newest is older than the window
+        now += TICK;
+        reply(PEERS[2], 170 * MS, 50, 121_000, 3 * MS, 0);
+        assertTrue(d.analyze(view).isEmpty());
+        // fresh and many, but no established history (another peer: a history once emitted stays established)
+        now += TICK;
+        reply(PEERS[3], 170 * MS, 50, 100, Double.NaN, 0);
+        assertTrue(d.analyze(view).isEmpty());
+        // fresh with history, but too few samples
+        now += TICK;
+        reply(PEERS[2], 170 * MS, 7, 100, 3 * MS, 0);
+        assertTrue(d.analyze(view).isEmpty());
+    }
+
+    @Test
+    public void noComparisonPeerOrSlowObserverOrSmallExcessDoNotTrigger()
+    {
+        Detector d = degradedPeer("for_evaluations", 1);
+        // only one known peer: nothing to compare with
+        now += TICK;
+        reply(PEERS[1], 34 * MS, 100, 50, 3 * MS, 0);
+        assertTrue(d.analyze(view).isEmpty());
+        // this node is slow: every peer is 10x its history, none above the others
+        now += TICK;
+        reply(PEERS[0], 30 * MS, 100, 50, 3 * MS, 0);
+        reply(PEERS[1], 34 * MS, 100, 50, 3 * MS, 0);
+        assertTrue(d.analyze(view).isEmpty());
+        // 4x own and 4x others, but only 3 ms above history: below the 2 ms clock resolution margin
+        now += TICK;
+        reply(PEERS[0], 1 * MS, 100, 50, 1 * MS, 0);
+        reply(PEERS[1], 4 * MS, 100, 50, 1 * MS, 0);
+        assertTrue(d.analyze(view).isEmpty());
+    }
+
+    @Test
+    public void timeoutsAloneMakeAPeerSlow()
+    {
+        Detector d = degradedPeer("for_evaluations", 1);
+        now += TICK;
+        reply(PEERS[0], 3 * MS, 100, 50, 3 * MS, 0);
+        reply(PEERS[1], Double.NaN, 0, Double.NaN, 3 * MS, 10);
+        List<Diagnosis> out = d.analyze(view);
+        assertEquals(1, out.size());
+        assertEquals(PEERS[1], out.get(0).subject);
+        assertEquals("10", out.get(0).evidence.get("peer.read_timeouts"));
+        // 2 timeouts out of 102 attempts, replies at the history: healthy, and the diagnosis clears
+        now += TICK;
+        reply(PEERS[0], 3 * MS, 100, 50, 3 * MS, 0);
+        reply(PEERS[1], 3 * MS, 100, 50, 3 * MS, 2);
+        assertTrue(d.analyze(view).isEmpty());
+    }
+
+    @Test
+    public void openDiagnosisIsHeldWhileThePeerIsAvoidedThenClears()
+    {
+        DegradedPeerDetector d = new DegradedPeerDetector(ThresholdDetector.Settings.above(1.0), new PeerLatencyRule(new AutonomicConfig.PeerLatencyConfig()), () -> 60_000);
+        for (int i = 0; i < 3; i++)
+            assertTrue(threeNodeTick(d, 34, 0, 0).isEmpty());
+        assertEquals(1, threeNodeTick(d, 34, 0, 0).size());
+        // routing stops sending reads: the record has 2 recent samples, so the peer is unknown
+        for (int i = 0; i < 4; i++)
+        {
+            now += TICK;
+            reply(PEERS[0], 3 * MS, 100, 50, 3 * MS, 0);
+            reply(PEERS[1], 34 * MS, 2, (i + 1) * TICK, 3 * MS, 0);
+            List<Diagnosis> out = d.analyze(view);
+            assertEquals("held at evaluation " + i, 1, out.size());
+            assertTrue(out.get(0).evidence.containsKey("held"));
+        }
+        // after the hold (60 s here) the measurement is missing and the diagnosis clears after for_evaluations
+        int open = 0;
+        for (int i = 0; i < 6; i++)
+        {
+            now += TICK;
+            reply(PEERS[0], 3 * MS, 100, 50, 3 * MS, 0);
+            reply(PEERS[1], 34 * MS, 2, 100_000, 3 * MS, 0);
+            open = d.analyze(view).size();
+        }
+        assertEquals(0, open);
+    }
+
+    @Test
+    public void nineNodesHealthyClusterWithAStuckSnitchPeerRaisesNothing()
+    {
+        Detector d = degradedPeer("for_evaluations", 1);
+        Subject[] peers = new Subject[8];
+        for (int i = 0; i < 8; i++)
+            peers[i] = Subject.peer("n" + (i + 2));
+        for (int t = 0; t < 6; t++)
+        {
+            now += TICK;
+            for (int i = 0; i < 8; i++)
+            {
+                if (i == 0) // the stuck snitch peer: score 1.0 from one start-up reply, no reads since
+                {
+                    put(Signals.PEER_SNITCH_SCORE, peers[i], 1.0);
+                    reply(peers[i], 172 * MS, 0, 230_000 + t * TICK, Double.NaN, 0);
+                }
+                else
+                {
+                    put(Signals.PEER_SNITCH_SCORE, peers[i], 0.04);
+                    reply(peers[i], (4 + i) * MS, 200, 30, (4 + i) * MS, 0);
+                }
+            }
+            assertTrue(d.analyze(view).isEmpty());
+        }
+    }
+
+    @Test
+    public void retiredKeysAreIgnored()
+    {
+        Detector d = degradedPeer("score_ratio", 2.0, "min_peers", 3, "for_evaluations", 1);
+        assertEquals(1, threeNodeTick(d, 34, 0, 0).size());
     }
 
     // ---- degraded_self ----
 
     private Detector self(Object... kv)
     {
-        return DegradedSelfDetector.fromConfig(opts(kv), new AutonomicConfig().slo); // 50ms read, 20ms write
+        return DegradedSelfDetector.fromConfig(opts(kv), new AutonomicConfig().slo, new AutonomicConfig.PeerLatencyConfig()); // 50ms read, 20ms write
     }
 
-    private List<Diagnosis> selfTick(Detector d, double readP99, double... peerScores)
+    private List<Diagnosis> selfTick(Detector d, double readP99, double... peerP50Ms)
     {
         now += TICK;
         put(Signals.CLIENT_READ_LATENCY_P99_MICROS, Subject.node(), readP99);
-        for (int i = 0; i < peerScores.length; i++)
-            put(Signals.PEER_SNITCH_SCORE, PEERS[i], peerScores[i]);
+        for (int i = 0; i < peerP50Ms.length; i++)
+            reply(PEERS[i], peerP50Ms[i] * MS, 100, 50, 3 * MS, 0);
         return d.analyze(view);
     }
 
@@ -188,26 +360,26 @@ public class PeerDetectorsTest
     public void degradedSelfWhenSlowAndPeersLookHealthy()
     {
         Detector d = self("for_evaluations", 2);
-        assertTrue(selfTick(d, 120_000, 0.1, 0.1, 0.12).isEmpty());
-        List<Diagnosis> out = selfTick(d, 120_000, 0.1, 0.1, 0.12);
+        assertTrue(selfTick(d, 120_000, 3, 3).isEmpty());
+        List<Diagnosis> out = selfTick(d, 120_000, 3, 3);
         assertEquals(1, out.size());
         Diagnosis x = out.get(0);
         assertEquals("degraded_self", x.type);
         assertEquals(Subject.node(), x.subject);
         assertEquals(Severity.CRITICAL, x.severity); // 2.4x SLO
-        assertEquals("0", x.evidence.get("peers_degraded"));
-        assertEquals("3", x.evidence.get("peers_scored"));
+        assertEquals("0", x.evidence.get("peers_slow"));
+        assertEquals("2", x.evidence.get("peers_known"));
         assertTrue(x.evidence.get("client.read_latency_p99_micros").startsWith("120000 us"));
     }
 
     @Test
     public void notBlamedWhenAPeerIsTheLikelyCauseOrWhenWithinSlo()
     {
-        Detector d = self("for_evaluations", 1);
-        assertTrue(selfTick(d, 120_000, 0.1, 0.1, 0.5).isEmpty()); // a degraded peer explains it
+        Detector d = self("for_evaluations", 1, "score_ratio", 2.0);
+        assertTrue(selfTick(d, 120_000, 3, 34).isEmpty()); // a slow peer explains it (2 peers suffice now)
         now += 200_000;
-        assertTrue(selfTick(d, 120_000, 0.1, 0.1).isEmpty());      // too few peers to compare
-        assertTrue(selfTick(d, 20_000, 0.1, 0.1, 0.12).isEmpty()); // fast enough
+        assertTrue(selfTick(d, 120_000).isEmpty());        // no known peer to compare with
+        assertTrue(selfTick(d, 20_000, 3, 3).isEmpty());   // fast enough
     }
 
     @Test

@@ -54,9 +54,9 @@ public final class Detectors
         if (enabled(config, NodeImbalanceDetector.NAME))
             out.add(NodeImbalanceDetector.fromConfig(options(config, NodeImbalanceDetector.NAME)));
         if (enabled(config, DegradedPeerDetector.NAME))
-            out.add(DegradedPeerDetector.fromConfig(options(config, DegradedPeerDetector.NAME)));
+            out.add(DegradedPeerDetector.fromConfig(options(config, DegradedPeerDetector.NAME), config.peer_latency));
         if (enabled(config, DegradedSelfDetector.NAME))
-            out.add(DegradedSelfDetector.fromConfig(options(config, DegradedSelfDetector.NAME), config.slo));
+            out.add(DegradedSelfDetector.fromConfig(options(config, DegradedSelfDetector.NAME), config.slo, config.peer_latency));
         if (enabled(config, RepairOverdueDetector.NAME))
             out.add(RepairOverdueDetector.fromConfig(options(config, RepairOverdueDetector.NAME)));
         return out;
