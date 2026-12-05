@@ -29,6 +29,7 @@ import accord.messages.Reply;
 import org.apache.cassandra.exceptions.RequestFailure;
 import org.apache.cassandra.exceptions.RequestFailureReason;
 import org.apache.cassandra.net.IVerbHandler;
+import org.apache.cassandra.net.LatencySubscribers;
 import org.apache.cassandra.net.Message;
 import org.apache.cassandra.net.MessagingService;
 import org.apache.cassandra.service.accord.topology.AccordEndpointMap;
@@ -78,7 +79,7 @@ class AccordResponseVerbHandler<T extends Reply> implements IVerbHandler<T>
                 return;
 
             long latencyNanos = approxTime.now() - cbe.registeredAt(NANOSECONDS);
-            MessagingService.instance().latencySubscribers.add(message.from(), latencyNanos, NANOSECONDS);
+            MessagingService.instance().latencySubscribers.add(message.from(), latencyNanos, NANOSECONDS, LatencySubscribers.Source.ACCORD);
         }
     }
 
