@@ -240,7 +240,7 @@ def main(argv=None):
             else:
                 docs, lcov = measure(ws)
             rs = rows(docs, lcov, ws)
-            over = sorted(judge(rs, a.limit), key=lambda r: -r["crap"])
+            over = sorted(judge(rs, a.limit), key=lambda r: (-r["crap"], r["file"], r["line"]))
             print("Rust gate: %s: %d functions, %d over CRAP %g" % (ws, len(rs), len(over), a.limit))
             for r in over[:a.top] if a.top else over:
                 print("OVER     CRAP %6.1f  comp %3g  line cov %-5s  %s:%d  %s"
