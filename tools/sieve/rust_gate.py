@@ -96,41 +96,84 @@ def functions(space, path, inside_tests=False, prefix=""):
             yield (prefix + name, space["start_line"], space["end_line"], float(comp))
 
 
-CFG_TEST_MOD = re.compile(r"#\[cfg\(test\)\]\s*(?:pub(?:\([^)]*\))?\s+)?mod\s+\w+\s*\{")
+CFG_TEST = re.compile(r"#\[cfg\(test\)\]")
+ATTR = re.compile(r"\s*#!?\[[^\]]*\]")
+MOD = re.compile(r"\s*(?:pub(?:\([^)]*\))?\s+)?mod\s+(\w+)\s*([{;])")
 TEST_ATTR = re.compile(r"#\[(?:\w+::)*test(?:\(.*\))?\]|#\[cfg\(test\)\]")
 
 
+def skip_token(src, i):
+    """If a comment, string, raw string or char literal starts at i, the index after it; else i."""
+    n = len(src)
+    if src.startswith("//", i):
+        j = src.find("\n", i)
+        return n if j < 0 else j
+    if src.startswith("/*", i):
+        depth, j = 1, i + 2
+        while j < n and depth:
+            if src.startswith("/*", j):
+                depth, j = depth + 1, j + 2
+            elif src.startswith("*/", j):
+                depth, j = depth - 1, j + 2
+            else:
+                j += 1
+        return j
+    m = re.compile(r'b?r(#*)"').match(src, i)
+    if m:
+        end = src.find('"' + m.group(1), m.end())
+        return n if end < 0 else end + 1 + len(m.group(1))
+    if src[i] == '"':
+        j = i + 1
+        while j < n and src[j] != '"':
+            j += 2 if src[j] == "\\" else 1
+        return j + 1
+    m = re.compile(r"b?'(?:\\(?:x[0-9a-fA-F]{2}|u\{[0-9a-fA-F_]+\}|.)|[^\\'])'").match(src, i)
+    if m:                                            # a char literal; a lifetime ('a) does not match
+        return m.end()
+    return i
+
+
 def test_code(path):
-    """(line ranges of #[cfg(test)] modules, source lines) of a source file; ([], []) if unreadable.
-    rust-code-analysis reports no space for a module, so test modules are found here (braces counted, comments and
-    string literals skipped)."""
+    """(line ranges of #[cfg(test)] modules, source lines, files of `#[cfg(test)] mod x;` modules) of a source file;
+    ([], [], set()) if unreadable. rust-code-analysis reports no space for a module, so test modules are found here:
+    braces counted, comments, strings, raw strings and char literals skipped, other attributes between
+    #[cfg(test)] and `mod` allowed."""
     try:
         with open(path, encoding="utf-8", errors="replace") as f:
             src = f.read()
     except OSError:
-        return [], []
-    ranges = []
-    for m in CFG_TEST_MOD.finditer(src):
-        depth, i, n = 1, m.end(), len(src)
+        return [], [], set()
+    ranges, files = [], set()
+    d = os.path.dirname(path)
+    stem = os.path.splitext(os.path.basename(path))[0]
+    base = d if stem in ("lib", "main", "mod") else os.path.join(d, stem)
+    for m in CFG_TEST.finditer(src):
+        j = m.end()
+        while True:
+            a = ATTR.match(src, j)
+            if not a:
+                break
+            j = a.end()
+        mm = MOD.match(src, j)
+        if not mm:
+            continue
+        if mm.group(2) == ";":
+            files.add(os.path.join(base, mm.group(1) + ".rs"))
+            files.add(os.path.join(base, mm.group(1), "mod.rs"))
+            continue
+        depth, i, n = 1, mm.end(), len(src)
         while i < n and depth:
-            c = src[i]
-            if src.startswith("//", i):
-                i = src.find("\n", i) if src.find("\n", i) >= 0 else n
+            k = skip_token(src, i)
+            if k != i:
+                i = k
                 continue
-            if src.startswith("/*", i):
-                i = src.find("*/", i) + 2 if src.find("*/", i) >= 0 else n
-                continue
-            if c == '"':
-                i += 1
-                while i < n and src[i] != '"':
-                    i += 2 if src[i] == "\\" else 1
-            elif c == "{":
+            if src[i] == "{":
                 depth += 1
-            elif c == "}":
+            elif src[i] == "}":
                 depth -= 1
             i += 1
         ranges.append((src.count("\n", 0, m.start()) + 1, src.count("\n", 0, i) + 1))
-    return ranges, src.splitlines()
+    return ranges, src.splitlines(), files
 
 
 def is_test_function(start, ranges, lines):
@@ -152,22 +195,27 @@ def crap(comp, cov):
 def rows(rca_docs, lcov, root):
     """One row per function: dict(file, line, name, comp, cov, crap). rca_docs: list of rust-code-analysis file objects."""
     out = []
+    parsed = {}
+    test_files = set()
     for doc in rca_docs:
         path = os.path.normpath(doc["name"])
-        if not path.endswith(".rs") or os.path.basename(path) == "build.rs":
+        parsed[path] = test_code(path)
+        test_files |= {os.path.normpath(f) for f in parsed[path][2]}
+    for doc in rca_docs:
+        path = os.path.normpath(doc["name"])
+        if not path.endswith(".rs") or os.path.basename(path) == "build.rs" or path in test_files:
             continue
-        if TEST_DIRS & set(os.path.relpath(path, root).split(os.sep)[:-1]) and "src" not in os.path.relpath(path, root).split(os.sep)[:-1]:
+        rel = os.path.relpath(path, root).split(os.sep)[:-1]
+        if TEST_DIRS & set(rel) and "src" not in rel:
             continue
-        hits = lcov.get(path)
-        ranges, lines = test_code(path)
+        hits = lcov.get(path) or {}
+        ranges, src_lines, _ = parsed[path]
         for name, start, end, comp in functions(doc, path):
-            if is_test_function(start, ranges, lines):
+            if is_test_function(start, ranges, src_lines):
                 continue
-            if hits is None:
-                cov = 0.0
-            else:
-                lines = [h for n, h in hits.items() if start <= n <= end]
-                cov = (sum(1 for h in lines if h > 0) / float(len(lines))) if lines else 1.0
+            ran = [h for n, h in hits.items() if start <= n <= end]
+            # no executable line recorded in the range (no coverage data for it): counted as untested, never as covered
+            cov = (sum(1 for h in ran if h > 0) / float(len(ran))) if ran else 0.0
             out.append({"file": os.path.relpath(path, root), "line": start, "name": name, "comp": comp,
                         "cov": round(cov, 3), "crap": round(crap(comp, cov), 1)})
     return out

@@ -69,7 +69,7 @@ class RustGateTest(unittest.TestCase):
         rs = {r["name"]: r for r in rust_gate.rows([d], rust_gate.parse_lcov(LCOV), "/w")}
         self.assertEqual(rs["covered"]["cov"], 0.667)          # lines 1,2,3: two of three ran
         self.assertEqual(rs["untested"]["crap"], 20.0)         # 4*4 + 4
-        self.assertEqual(rs["nolines"]["cov"], 1.0)            # no executable line recorded: nothing to miss
+        self.assertEqual(rs["nolines"]["cov"], 0.0)            # no executable line recorded: untested, not covered
         self.assertEqual(rs["untested"]["file"], os.path.join("core", "src", "a.rs"))
 
     def test_file_absent_from_lcov_is_zero_coverage(self):
@@ -91,6 +91,36 @@ class RustGateTest(unittest.TestCase):
             rs = rust_gate.rows([doc(a, fn("m", 1, 3, 1), fn("t", 6, 8, 9), fn("lone_test", 11, 11, 9), fn("after", 12, 12, 1)),
                                  doc(os.path.join(d, "core", "tests", "props.rs"), fn("p", 1, 5, 9))], {}, d)
             self.assertEqual([r["name"] for r in rs], ["m", "after"])
+
+    def test_covered_file_later_function_keeps_source_lines(self):
+        # regression: `lines` was overwritten by the coverage list of the first function
+        with tempfile.TemporaryDirectory() as d:
+            src = os.path.join(d, "core", "src")
+            os.makedirs(src)
+            a = os.path.join(src, "a.rs")
+            with open(a, "w") as f:
+                f.write("fn one() {\n    x();\n}\n\n#[test]\nfn lone_test() {\n    y();\n}\n\nfn three() {\n    z();\n}\n")
+            lcov = {a: {2: 1, 7: 1, 11: 0}}
+            rs = rust_gate.rows([doc(a, fn("one", 1, 3, 1), fn("lone_test", 6, 8, 9), fn("three", 10, 12, 1))], lcov, d)
+            self.assertEqual([r["name"] for r in rs], ["one", "three"])
+            self.assertEqual(rs[1]["cov"], 0.0)
+
+    def test_module_forms_and_literals(self):
+        with tempfile.TemporaryDirectory() as d:
+            src = os.path.join(d, "core", "src")
+            os.makedirs(src)
+            a = os.path.join(src, "lib.rs")
+            with open(a, "w") as f:
+                f.write("fn m() {\n    let c = '\"'; let b = '}'; let r = r#\"} \"# ;\n}\n"          # 1-3
+                        "#[cfg(test)]\n#[allow(dead_code)]\nmod tests {\n    fn t() {\n        if x { y }\n    }\n}\n"  # 4-10
+                        "fn after() {}\n"                                                       # 11
+                        "#[cfg(test)]\nmod more;\n"
+                        "fn lt<'a>(x: &'a str) {}\n")
+            with open(os.path.join(src, "more.rs"), "w") as f:
+                f.write("fn in_file_module() {}\n")
+            rs = rust_gate.rows([doc(a, fn("m", 1, 3, 1), fn("t", 7, 9, 9), fn("after", 11, 11, 1), fn("lt", 14, 14, 1)),
+                                 doc(os.path.join(src, "more.rs"), fn("in_file_module", 1, 1, 9))], {}, d)
+            self.assertEqual([r["name"] for r in rs], ["m", "after", "lt"])
 
     def test_nested_function_counted_once(self):
         outer = fn("outer", 1, 30, 5)
