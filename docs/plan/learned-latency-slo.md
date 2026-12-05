@@ -134,3 +134,9 @@ failed the first run and passed the rerun. The first run's log was overwritten b
 so its cause is **unknown**; the test was 5/10 in the T7.11 recorded run (`docs/deliverables/D7-verification.md:85`).
 With an operator SLO equal to the old default the detector judges the same values as before (assumption from the
 code: the learned SLO is not used when an operator SLO is set, `LatencySlo.sloMicros`).
+
+After the review fixes (commit 873b84d3a0), JDK 17: `RealLoadSpikeScenarioTest` 3/3 pass (logs kept);
+`LearnedLatencySloRealNodeTest` 1/1 pass: learned after 50.3 s, read and write baseline 1331 us, SLO 5000 us (floor),
+healthy max p99/baseline 1.73 (read) and 1.44 (write), no diagnosis or action at baseline, breach 20.5 s after the
+delay at 91.0x, learned SLO 5000 us before, at and 15 s into the breach. Restoring before the detectors run (review
+finding 5) has no automated test: it lives in `AutonomicService.controlTick` and was checked by reading the code.
