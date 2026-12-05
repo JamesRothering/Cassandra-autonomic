@@ -207,3 +207,47 @@ parallel worktrees.
 
 "Before" outcomes are derived from the old code path, not executed: the new tests use the new `Input` constructor and
 signal, so they do not compile against the old code.
+
+## In-JVM results on the final code (`6a480b03e2`)
+
+Round 3a, on `3604956306` (the review fixes without the opinion fix), JDK 17: 3-node slow, 3-node healthy, 9-node slow,
+9-node healthy and timeout PASS, then a second 3-node slow FAIL: node 3 not flagged, because node 1 said "healthy" on
+a stale, mixed interval and contradicted node 2. Fixed in `6a480b03e2` (healthy opinion only on a reply at most 30 s
+old, `PeerReplyRecordTest.healthyOpinionNeedsAFreshReply`), and the matrix was restarted on the final code.
+
+| Run (final code) | JDK 17 #1 | JDK 17 #2 | JDK 21 ZGC |
+|---|---|---|---|
+| 3-node slow (node 3 +30 ms) | PASS: n2 INFO unconfirmed (n1: 0 replies from n3) | PASS: same | ERROR at start (seeds not up), retry PASS: n2 INFO unconfirmed |
+| 3-node healthy | PASS | PASS | **FAIL** (see below): no diagnosis anywhere, but node 1 judged healthy node 3 slow for about 110 s |
+| 9-node slow (node 7 +30 ms) | PASS: n7 WARN confirmed by 8 nodes | ERROR at teardown (unterminated thread after close); data: n7 WARN confirmed by 6, no healthy flag | not run |
+| 9-node healthy | PASS | ERROR: write timeout while loading data (load average 9.9); a rerun errored the same way (836 s, 0/2 responses) | not run |
+| timeout (50% of node 3's replies dropped) | PASS: node 3 reached `min_timeouts` (24 samples), never slow on timeouts, no flag | PASS: same | not run |
+
+No healthy node got a diagnosis in any run. **But one healthy observer's verdict was wrong once (JDK 21, 3-node
+healthy):** at 232 s node 1's newest replies from node 3 had a 26.5 ms median against a 3.8 ms history and 3.8 ms for
+node 2 (own and peer ratio 6.9, slowness 2.3); node 1 then stopped reading node 3 (newest reply 7 s, then up to 17 s old,
+no new attempts), so its "slow" verdict and gossiped S opinion stood for the rest of the window (22 samples, about
+110 s). Node 2 read node 3 throughout at 3.8 ms and said healthy, so the verdict was contradicted, and no diagnosis was
+raised (one observation interval with new replies, not four). What slowed node 3's replies to node 1 for one interval
+is not known (**unverified**: a ZGC or CPU stall, or the path). It is the transient the reviewer described in finding 2:
+the observation-interval fix and the confirmation stopped the diagnosis, but a stale slow opinion still lingers for
+the window. **Owner decision:** age out a slow opinion too (for example after 30 s without a new reply). The cost is
+that nodes the snitch steers away from a really slow peer stop confirming it after 30 s. Not changed in this round.
+
+**Healthy margins on the final code** (largest value of each criterion for a healthy peer, any healthy observer, all
+final-code runs; all three were largest in the 9-node runs):
+
+| Criterion | Threshold | Largest healthy | Margin | Where |
+|---|---|---|---|---|
+| own ratio (median / own history) | 3.0 | 2.03 | 1.48x | 9-node healthy: n2 saw n5 at 15.3 ms against 7.6 ms |
+| peer ratio (median / other peers' median) | 3.0 | 2.31 | 1.30x | 9-node slow #2 |
+| excess over history | 5 ms | 7.77 ms | **already past** | 9-node healthy, same pair |
+| slowness (the smallest of the three; 1.0 raises) | 1.0 | 0.63 | 1.59x | 9-node slow #1: n1 saw n9 at 13.3 ms against 7.0 ms |
+
+The table excludes the faulty node as an observer. On 3 nodes the largest healthy values were 1.06 / 1.16 / 0.2 ms,
+except two cases reported plainly: the JDK 21 transient above (6.9 / 6.9 / 22.7 ms, slowness 2.3, no diagnosis), and
+the second timeout run, where node 3 itself, as observer, saw **both** of its peers slow (node 2 at 73 ms against a
+4.6 ms history, own ratio 15.8): the peer comparison kept them healthy (peer ratio 1.2, slowness 0.40), which is the
+"this node is the common factor" case of review finding 1 on a real node. On 9 nodes the margin rests on own and peer ratio
+together; excess does not protect at this load. Thresholds were not changed. The 9 nodes share 4 cores with other
+workers' builds; real nodes are **unverified**.
