@@ -3086,9 +3086,20 @@ storage_compatibility_mode: NONE
 #   observation_retention: 30m
 #   max_series: 5000
 #   history_ttl: 30d
+#   # latency SLO of latency_slo_breach and degraded_self, per request class (read, write). Unset (the default), each
+#   # node learns it per class, for itself and for each table: the median of its own p99 over learning_window, sampled
+#   # only while the class has safety.guard_min_ops_per_sec traffic, times learned_multiplier, at least learned_floor.
+#   # No SLO, so no breach, until min_learning of samples; nothing is learned while a breach is open (relearned after
+#   # relearn_after of continuous breach). The baselines are kept in system_autonomic.local_state across restarts.
+#   # A value set here wins over the learned one, which is still shown as evidence and in autonomic_status.
 #   slo:
-#     read_latency_p99: 50ms
-#     write_latency_p99: 20ms
+#     # read_latency_p99: 50ms
+#     # write_latency_p99: 20ms
+#     learned_multiplier: 3.0
+#     learned_floor: 5ms
+#     learning_window: 1h
+#     min_learning: 30m
+#     relearn_after: 24h
 #   sampling:
 #     enabled: true
 #     window: 10s

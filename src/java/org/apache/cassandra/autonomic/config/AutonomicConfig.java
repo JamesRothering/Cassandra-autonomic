@@ -59,11 +59,24 @@ public class AutonomicConfig
     /** Adaptive schema (D6). Read on every node, whatever {@link #enabled} says: routing is unconditional. */
     public final LayoutConfig layout = new LayoutConfig();
 
-    /** Inputs to detectors. */
+    /**
+     * Latency SLO of {@code latency_slo_breach} and {@code degraded_self}. An operator value, when set, is used; a
+     * class without one uses the SLO learned from the node's own p99 ({@code LatencySlo}, PRE-10 derived settings).
+     */
     public static class SloConfig
     {
-        public DurationSpec.IntMillisecondsBound read_latency_p99 = new DurationSpec.IntMillisecondsBound("50ms");
-        public DurationSpec.IntMillisecondsBound write_latency_p99 = new DurationSpec.IntMillisecondsBound("20ms");
+        /** Operator SLO; null (the default) means learned. */
+        public DurationSpec.IntMillisecondsBound read_latency_p99 = null;
+        public DurationSpec.IntMillisecondsBound write_latency_p99 = null;
+        /** Learned SLO = max(learned_floor, baseline p99 x learned_multiplier). */
+        public double learned_multiplier = 3.0;
+        public DurationSpec.IntMillisecondsBound learned_floor = new DurationSpec.IntMillisecondsBound("5ms");
+        /** The baseline is the median p99 over this window. */
+        public DurationSpec.IntMillisecondsBound learning_window = new DurationSpec.IntMillisecondsBound("1h");
+        /** No learned SLO until the learned samples span this long (cold start). */
+        public DurationSpec.IntMillisecondsBound min_learning = new DurationSpec.IntMillisecondsBound("30m");
+        /** After this long of continuous breach the new level is learned. */
+        public DurationSpec.IntMillisecondsBound relearn_after = new DurationSpec.IntMillisecondsBound("24h");
     }
 
     public static class SamplingConfig

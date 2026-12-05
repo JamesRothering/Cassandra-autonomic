@@ -49,7 +49,10 @@ import org.apache.cassandra.autonomic.analyze.Detector;
 import org.apache.cassandra.autonomic.analyze.RuleCorrelator;
 import org.apache.cassandra.autonomic.analyze.detectors.BaselineDriftDetector;
 import org.apache.cassandra.autonomic.analyze.detectors.CapacityExhaustedDetector;
+import org.apache.cassandra.autonomic.analyze.detectors.DegradedSelfDetector;
 import org.apache.cassandra.autonomic.analyze.detectors.Detectors;
+import org.apache.cassandra.autonomic.analyze.detectors.LatencySlo;
+import org.apache.cassandra.autonomic.analyze.detectors.LatencySloBreachDetector;
 import org.apache.cassandra.autonomic.analyze.detectors.SplitOutcomeDetectors;
 import org.apache.cassandra.autonomic.config.AutonomicConfig;
 import org.apache.cassandra.autonomic.coord.Claim;
@@ -245,6 +248,8 @@ public class AutonomicService implements AutonomicServiceMBean
     /** Diagnosis writes, produced on any thread, executed by the control thread. */
     private final ConcurrentLinkedQueue<Runnable> diagnosisWrites = new ConcurrentLinkedQueue<>();
     private final AtomicInteger queuedDiagnosisWrites = new AtomicInteger();
+    /** Control thread: the learned latency baselines were read from local_state after the last start. */
+    private volatile boolean latencyBaselinesRestored;
     private static final int MAX_QUEUED_DIAGNOSIS_WRITES = 1024;
 
     private final Map<String, ComponentHealth> health = new ConcurrentHashMap<>();
@@ -444,6 +449,7 @@ public class AutonomicService implements AutonomicServiceMBean
         lastCollected.clear();
         diagnosisWrites.clear();
         queuedDiagnosisWrites.set(0);
+        latencyBaselinesRestored = false;
         registerProductionActuators(config);
         builtinDetectors = productionDetectors(config);
         List<Policy> built = new ArrayList<>(Policies.build(config, actuatorRegistry::get, name -> actuatorRegistry.isEnabled(name, config())));
@@ -635,6 +641,7 @@ public class AutonomicService implements AutonomicServiceMBean
             }
             detected = List.copyOf(correlated);
             refreshView();
+            persistLatencyBaselines(now);
 
             // PAUSED: diagnoses are recorded, no plan is produced
             if (state != State.RUNNING)
@@ -948,6 +955,51 @@ public class AutonomicService implements AutonomicServiceMBean
         }
     }
 
+    /** The learned latency SLO shared by the latency detectors, or null if neither is enabled. */
+    @VisibleForTesting
+    public LatencySlo latencySlo()
+    {
+        for (Detector d : builtinDetectors)
+        {
+            if (d instanceof LatencySloBreachDetector)
+                return ((LatencySloBreachDetector) d).slo();
+            if (d instanceof DegradedSelfDetector)
+                return ((DegradedSelfDetector) d).slo();
+        }
+        return null;
+    }
+
+    /**
+     * Control thread: restores the learned latency baselines from {@code local_state} once after start, then queues
+     * the writes of those due (at most every {@code LatencySlo.PERSIST_INTERVAL_MILLIS} per class) with the diagnosis
+     * writes, which the control thread runs at the end of its tick.
+     */
+    private void persistLatencyBaselines(long now)
+    {
+        LatencySlo slo = latencySlo();
+        if (slo == null || knowledgeStore == null)
+            return;
+        if (!latencyBaselinesRestored)
+        {
+            Optional<Map<String, String>> stored = knowledgeStore.tryScanState(LatencySlo.STATE_PREFIX);
+            if (!stored.isPresent())
+                return;   // read failed: try again next tick, and do not overwrite what is stored
+            latencyBaselinesRestored = true;
+            int n = slo.restore(stored.get(), now);
+            if (n > 0)
+                logger.info("Autonomic restored {} learned latency baseline(s) from local_state", n);
+        }
+        for (Map.Entry<String, String> e : slo.toPersist(now).entrySet())
+        {
+            if (queuedDiagnosisWrites.incrementAndGet() > MAX_QUEUED_DIAGNOSIS_WRITES)
+            {
+                queuedDiagnosisWrites.decrementAndGet();
+                continue;
+            }
+            diagnosisWrites.add(() -> knowledgeStore.putState(e.getKey(), e.getValue(), now));
+        }
+    }
+
     /** Public only for distributed tests, which cannot reach package-private members. */
     @VisibleForTesting
     public void registerSensor(Sensor sensor)
@@ -1233,6 +1285,9 @@ public class AutonomicService implements AutonomicServiceMBean
         status.put("disabled_components", String.join(",", disabled));
         if (pauseReason != null)
             status.put("pause_reason", pauseReason);
+        LatencySlo slo = latencySlo();
+        if (slo != null)
+            status.putAll(slo.status());
         return status;
     }
 
