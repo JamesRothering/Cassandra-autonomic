@@ -34,6 +34,7 @@
         <attribute name="failmessage"/>
         <element name="args" implicit="true"/>
         <sequential>
+            <local name="sieve.rc"/>
             <exec executable="${sieve.python}" resultproperty="sieve.rc" failifexecutionfails="true">
                 <args/>
             </exec>
