@@ -288,7 +288,7 @@ final class PeerReplyRecordScenario
         double own = 0, vs = 0, slowness = 0;
         for (String[] r : rows())
         {
-            if (node(r[COL_PEER]) == faulty && fault != Fault.NONE)
+            if ((node(r[COL_PEER]) == faulty && fault != Fault.NONE) || faultyObserver(r))
                 continue;
             if (r[COL_OWN].isEmpty())
                 continue;
@@ -305,8 +305,29 @@ final class PeerReplyRecordScenario
             if (fault == Fault.NONE || n != faulty)
                 assertEquals("healthy node " + n + " flagged: " + flags(n), List.of(), flags(n));
         for (String[] r : rows())
-            if ((fault == Fault.NONE || node(r[COL_PEER]) != faulty) && "SLOW".equals(r[COL_STATE]))
+            if ((fault == Fault.NONE || node(r[COL_PEER]) != faulty) && "SLOW".equals(r[COL_STATE]) && !faultyObserver(r))
                 throw new AssertionError("node " + r[COL_NODE] + " judged healthy node " + node(r[COL_PEER]) + " slow at " + r[COL_AT] + " ms: " + String.join(",", r));
+    }
+
+    /**
+     * The delay filter sleeps on the faulty node's outbound connection, so the faulty node's own requests to a peer
+     * it sends delayed replies to are delayed too (head-of-line blocking; first seen in a 3-node run: node 3 judged
+     * node 2 slow, own 7.9x, peers 11.7x). That is a real slow path from the faulty node, not a slow peer; its
+     * verdicts are counted ({@link #faultyObserverSlowVerdicts}) and reported, and the diagnoses of every node are
+     * still checked.
+     */
+    boolean faultyObserver(String[] r)
+    {
+        return fault == Fault.DELAY && Integer.parseInt(r[COL_NODE]) == faulty;
+    }
+
+    int faultyObserverSlowVerdicts()
+    {
+        int n = 0;
+        for (String[] r : rows())
+            if (faultyObserver(r) && "SLOW".equals(r[COL_STATE]))
+                n++;
+        return n;
     }
 
     /** Observer-peer pairs whose snitch score is 1.0 (the worst) at the end, for nodes other than the faulty one. */
@@ -346,6 +367,8 @@ final class PeerReplyRecordScenario
         double[] h = largestHealthyRatios();
         summary.add(String.format(Locale.ROOT, "largest healthy own_ratio %.3f, peer_ratio %.3f, slowness %.3f", h[0], h[1], h[2]));
         summary.add("stuck snitch pairs (not self, not faulty) " + stuckSnitchPairs());
+        summary.add("slow verdicts by the faulty observer (its own delayed outbound path) " + faultyObserverSlowVerdicts());
+        summary.add("faulty-peer window samples, max per observer " + faultySamplesByObserver());
         for (int n = 1; n <= nodes; n++)
             summary.add("snitch at n" + n + ": " + snitch.get(n));
         Files.write(dir.resolve("summary.txt"), summary, StandardCharsets.UTF_8);

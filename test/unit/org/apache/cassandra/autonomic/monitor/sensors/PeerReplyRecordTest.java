@@ -228,6 +228,33 @@ public class PeerReplyRecordTest
         assertTrue(Double.isNaN(t.p50()));
     }
 
+    /** A peer that turns slow and is then avoided gets a few slow replies: the newest replies show it at once. */
+    @Test
+    public void recentMedianFollowsTheNewestRepliesNotTheWholeWindow()
+    {
+        PeerReplyRecorder recorder = new PeerReplyRecorder();
+        recorder.enableForTest();
+        PeerLatencySensor.Track t = new PeerLatencySensor.Track();
+        long now = 0;
+        for (int i = 0; i < 6; i++)
+        {
+            now += 10_000;
+            replies(recorder, a, 300, 3_000);
+            t.advance(recorder.peers().get(a), now, 120_000);
+        }
+        now += 10_000;
+        replies(recorder, a, 10, 34_000);
+        t.advance(recorder.peers().get(a), now, 120_000);
+        assertEquals(3_000, t.p50(), 3_000 * 0.12);
+        assertEquals(34_000, t.recentP50(8), 34_000 * 0.12);
+        // fewer than 8 in the newest interval: the one before is added
+        now += 10_000;
+        replies(recorder, a, 3, 34_000);
+        t.advance(recorder.peers().get(a), now, 120_000);
+        assertEquals(34_000, t.recentP50(8), 34_000 * 0.12);
+        assertEquals(1813, t.samples());
+    }
+
     @Test
     public void timeoutsAreCountedApartInTheWindow()
     {

@@ -53,10 +53,11 @@ import static org.apache.cassandra.utils.MonotonicClock.Global.approxTime;
 /**
  * The layer's own record of peer read reply times (FM-CLU-02, decision 11; also the "no peer explains it" input of
  * FM-CLU-03). Every 10 s it turns the cumulative counters of {@link PeerReplyRecorder} into 10 s intervals and keeps,
- * per peer: the median and count of read replies over the window ({@code peer_latency.window}), the age of the newest
- * reply, read timeouts over the window (counted apart from reply times), and the peer's own history, an exponential
- * average of its 10 s medians (only intervals with at least {@code interval_min_samples} replies; frozen while the
- * peer is slow, so a slow peer does not become its own history). A peer gossip considers down loses its window.
+ * per peer: the count of read replies over the window ({@code peer_latency.window}), the median of the newest of them
+ * (the newest 10 s intervals holding at least {@code min_samples}), the age of the newest reply, read timeouts over
+ * the window (counted apart from reply times), and the peer's own history, an exponential average of its 10 s
+ * medians (only intervals with at least {@code interval_min_samples} replies; frozen while the peer is slow, so a
+ * slow peer does not become its own history). A peer gossip considers down loses its window.
  * <p>
  * It also gossips this node's opinion of each peer ({@link PeerLatencyRule}: S slow, H healthy, unknown omitted) in
  * {@link #OPINIONS_STATE}, and emits how many other live nodes say S and H of each peer, which the detector uses to
@@ -158,12 +159,31 @@ public class PeerLatencySensor implements Sensor
             return n;
         }
 
+        /** Median over the whole window. */
         double p50()
         {
+            return recentP50(Long.MAX_VALUE);
+        }
+
+        /**
+         * Median of the newest replies: the newest intervals of the window, newest first, until they hold at least
+         * {@code minSamples} replies (the whole window if it holds fewer). A peer that turns slow and is then avoided
+         * by routing gets only a few slow replies; a median over the whole window would stay at the old fast value
+         * until the fast replies age out (seen in PeerReplyRecord3Test: about 120 s late, then unknown).
+         */
+        double recentP50(long minSamples)
+        {
             long[] sum = new long[PeerReplyRecorder.BUCKETS];
-            for (Interval i : window)
+            long n = 0;
+            for (Iterator<Interval> it = window.descendingIterator(); it.hasNext() && n < minSamples; )
+            {
+                Interval i = it.next();
                 for (int b = 0; b < sum.length; b++)
+                {
                     sum[b] += i.replies[b];
+                    n += i.replies[b];
+                }
+            }
             return median(sum);
         }
 
@@ -333,7 +353,7 @@ public class PeerLatencySensor implements Sensor
     {
         long newest = c.newestNanos();
         double age = newest == 0 ? Double.NaN : Math.max(0, (approxNowNanos - newest) / 1e6);
-        return new PeerLatencyRule.Input(t.p50(), t.samples(), age, t.establishedBaseline(cfg), t.timeouts());
+        return new PeerLatencyRule.Input(t.recentP50(Math.max(1, cfg.min_samples)), t.samples(), age, t.establishedBaseline(cfg), t.timeouts());
     }
 
     /** Counts, per peer host id, the other live nodes whose fresh opinion is S ([0]) or H ([1]). */
