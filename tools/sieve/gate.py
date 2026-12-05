@@ -155,7 +155,8 @@ def cmd_crap(a):
 
 def cmd_dupes(a):
     import dupes
-    toks = {f: dupes.tokens(f) for f in dupes.java_files(a.paths)}
+    repo = os.path.dirname(os.path.dirname(HERE))
+    toks = {os.path.relpath(os.path.abspath(f), repo): dupes.tokens(f) for f in dupes.java_files(a.paths)}
     if not toks:
         print("error: no Java files under %s" % a.paths, file=sys.stderr)
         return 2
