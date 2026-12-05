@@ -49,14 +49,15 @@ class CompareTest(unittest.TestCase):
     def test_new_worse_resolved_and_equal(self):
         base = {"a": 20.0, "b": 15.0, "c": 13.0, "d": 30.0}
         cur = {"a": 20.0, "b": 15.04, "c": 14.0, "e": 13.5}
-        new, worse, resolved = gate.compare(cur, base)
+        new, worse, resolved, improved = gate.compare(cur, base)
         self.assertEqual([k for k, _, _ in new], ["e"])
         self.assertEqual([(k, v, o) for k, v, o in worse], [("c", 14.0, 13.0)])
         self.assertEqual([k for k, _, _ in resolved], ["d"])      # b grew by less than the rounding noise
 
     def test_improvement_is_not_a_failure_until_it_leaves_the_list(self):
-        new, worse, resolved = gate.compare({"a": 12.5}, {"a": 20.0})
+        new, worse, resolved, improved = gate.compare({"a": 12.5}, {"a": 20.0})
         self.assertEqual((new, worse, resolved), ([], [], []))
+        self.assertEqual(improved, [("a", 12.5, 20.0)])
 
 
 class BaselineFileTest(unittest.TestCase):
@@ -112,6 +113,19 @@ class CrapGateTest(unittest.TestCase):
         self.assertEqual(rc, 1)
         self.assertIn("WORSE", out)
         self.assertIn("210 -> 272", out)
+
+    def test_improved_must_be_tightened(self):
+        self.xml(METHOD % ("big", 10, 5, 0, 13, 1))               # CRAP 210
+        self.go("--init")
+        self.xml(METHOD % ("big", 10, 5, 0, 12, 1))               # CRAP 182: better, still over 12
+        rc, out = self.go()
+        self.assertEqual(rc, 1)
+        self.assertIn("IMPROVED", out)
+        self.assertEqual(self.go("--update")[0], 0)
+        self.assertEqual(gate.read_baseline(self.base)["org/apache/cassandra/autonomic/a/Foo#big()V"], 182.0)
+        self.assertEqual(self.go()[0], 0)
+        self.xml(METHOD % ("big", 10, 5, 0, 13, 1))               # back to 210: now WORSE than the tightened value
+        self.assertEqual(self.go()[0], 1)
 
     def test_resolved_must_be_removed_and_update_shrinks(self):
         self.xml(METHOD % ("big", 10, 5, 0, 13, 1))
@@ -179,6 +193,24 @@ class DupesGateTest(unittest.TestCase):
         self.assertIn("NEW", out)
         self.assertIn("A.java:", out)
         self.assertIn("B.java:", out)
+
+    def test_three_copies_removing_the_first_is_improvement_not_new(self):
+        for n in "ABC":
+            self.java(n + ".java", BLOCK)
+        self.assertEqual(self.go("--init")[0], 0)
+        self.assertEqual(len(gate.read_baseline(self.base)), 1)       # one group, not one per pair
+        self.assertEqual(self.go()[0], 0)
+        os.remove(os.path.join(self.src, "A.java"))                   # B and C still equal
+        rc, out = self.go()
+        self.assertEqual(rc, 1)
+        self.assertIn("IMPROVED", out)
+        self.assertNotIn("NEW", out)
+        self.assertEqual(self.go("--update")[0], 0)
+        self.assertEqual(self.go()[0], 0)
+        self.java("D.java", BLOCK)                                    # a third copy again: WORSE
+        rc, out = self.go()
+        self.assertEqual(rc, 1)
+        self.assertIn("WORSE", out)
 
     def test_renamed_copy_is_not_exact(self):
         self.java("A.java", BLOCK)

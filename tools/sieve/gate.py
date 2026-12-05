@@ -26,8 +26,9 @@ Ratchet: the baseline file lists the offenders that existed when the gate was in
 (value: CRAP score, or token count of a duplicated block). The gate fails (exit 1) on
   NEW       an offender that is not in the baseline;
   WORSE     a listed offender whose value grew;
-  RESOLVED  a listed offender that is fixed or gone: remove its line (--update does it).
---update rewrites the baseline but only ever shrinks it (it refuses while NEW or WORSE entries exist);
+  RESOLVED  a listed offender that is fixed or gone: remove its line (--update does it);
+  IMPROVED  a listed offender that is still over the limit but lower: tighten its value (--update does it).
+--update removes the RESOLVED lines and lowers IMPROVED values; it only ever shrinks the baseline (it refuses while NEW or WORSE entries exist);
 --init writes a first baseline from the current offenders. Exit codes: 0 pass, 1 gate failed, 2 usage or input error.
 """
 
@@ -71,32 +72,37 @@ def write_baseline(path, header, entries, fmt):
 
 
 def compare(current, baseline):
-    """current, baseline: {key: value}. Returns (new, worse, resolved) as lists of (key, value, old)."""
-    new, worse, resolved = [], [], []
+    """current, baseline: {key: value}. Returns (new, worse, resolved, improved) as lists of (key, value, old)."""
+    new, worse, resolved, improved = [], [], [], []
     for k, v in sorted(current.items()):
         if k not in baseline:
             new.append((k, v, None))
         elif v > baseline[k] + EPS:
             worse.append((k, v, baseline[k]))
+        elif v < baseline[k] - EPS:
+            improved.append((k, v, baseline[k]))
     for k, old in sorted(baseline.items()):
         if k not in current:
             resolved.append((k, None, old))
-    return new, worse, resolved
+    return new, worse, resolved, improved
 
 
-def report(kind, unit, new, worse, resolved, where, out=None):
+def report(kind, unit, new, worse, resolved, where, out=None, improved=()):
     """Print the verdict; return the exit code."""
     out = out or sys.stdout
     for k, v, _ in new:
         print("NEW      %s %s %s  [%s]" % (kind, fmtv(v), unit, where.get(k, "")) + "  " + k, file=out)
     for k, v, old in worse:
         print("WORSE    %s %s -> %s %s  [%s]  %s" % (kind, fmtv(old), fmtv(v), unit, where.get(k, ""), k), file=out)
+    for k, v, old in improved:
+        print("IMPROVED %s %s -> %s %s: tighten the baseline (gate.py --update)  [%s]  %s"
+              % (kind, fmtv(old), fmtv(v), unit, where.get(k, ""), k), file=out)
     for k, _, old in resolved:
         print("RESOLVED %s was %s %s: fixed or gone, remove its line from the baseline (gate.py --update)  %s"
               % (kind, fmtv(old), unit, k), file=out)
-    bad = len(new) + len(worse) + len(resolved)
-    print("%s gate: %s (%d new, %d worse, %d to remove from the baseline)"
-          % (kind, "FAILED" if bad else "passed", len(new), len(worse), len(resolved)), file=out)
+    bad = len(new) + len(worse) + len(resolved) + len(improved)
+    print("%s gate: %s (%d new, %d worse, %d to remove from the baseline, %d to tighten)"
+          % (kind, "FAILED" if bad else "passed", len(new), len(worse), len(resolved), len(improved)), file=out)
     return 1 if bad else 0
 
 
@@ -115,20 +121,21 @@ def finish(args, kind, unit, current, where, header, fmt):
     except ValueError as e:
         print("error: %s" % e, file=sys.stderr)
         return 2
-    new, worse, resolved = compare(current, baseline)
+    new, worse, resolved, improved = compare(current, baseline)
     if args.update:
         if new or worse:
             report(kind, unit, new, worse, [], where)
             print("%s: --update only shrinks the baseline; fix the NEW/WORSE entries first." % kind)
             return 1
-        write_baseline(base_path, header, {k: v for k, v in baseline.items() if k in current}, fmt)
-        print("%s baseline updated: %d entries removed, %d remain" % (kind, len(resolved), len(baseline) - len(resolved)))
+        write_baseline(base_path, header, {k: min(v, current[k]) for k, v in baseline.items() if k in current}, fmt)
+        print("%s baseline updated: %d entries removed, %d tightened, %d remain"
+              % (kind, len(resolved), len(improved), len(baseline) - len(resolved)))
         return 0
     if not os.path.exists(base_path):
         print("error: no baseline %s (create it with --init)" % base_path, file=sys.stderr)
         return 2
     print("%s: %d offenders now, %d in the baseline" % (kind, len(current), len(baseline)))
-    return report(kind, unit, new, worse, resolved, where)
+    return report(kind, unit, new, worse, resolved, where, improved=improved)
 
 
 def cmd_crap(a):
@@ -147,7 +154,7 @@ def cmd_crap(a):
             current[key] = m["crap"]
             where[key] = "%s:%d, complexity %d, line coverage %s" % (m["file"], m["line"], m["complexity"], m["line_cov"])
     header = ["Java methods in the autonomic layer with CRAP > %g when the gate was introduced (ratchet)." % a.limit,
-              "key = class#method+descriptor, value = CRAP. Only ever remove lines; never raise a value.",
+              "key = class#method+descriptor, value = CRAP. Only ever remove lines or lower values.",
               "See docs/plan/quality-gates.md."]
     print("CRAP: %d methods (lambdas excluded) under %s, limit %g" % (len(ms), a.package, a.limit))
     return finish(a, "CRAP", "CRAP", current, where, header, fmtv)
@@ -161,14 +168,19 @@ def cmd_dupes(a):
         print("error: no Java files under %s" % a.paths, file=sys.stderr)
         return 2
     r = dupes.find(toks, a.min_tokens, "exact")
-    current, where = {}, {}
+    # A group is all copies of one block: its key is the hash of the block's first tokens (the same in every copy,
+    # whichever pair of copies find() reported); its value is the tokens in all distinct copies. Removing a copy
+    # lowers the value (IMPROVED), a new copy raises it (WORSE); the key does not change.
+    groups = {}
     for b in r["top_blocks"]:
-        key = "%s|%s|%s" % (b["fa"], b["fb"], b["fp"]) if b["fa"] <= b["fb"] else "%s|%s|%s" % (b["fb"], b["fa"], b["fp"])
-        current[key] = current.get(key, 0) + b["tokens"]       # copies of one block in several places add up
-        where[key] = where.get(key, "") + ("; " if key in where else "") + "%s == %s" % (b["a"], b["b"])
+        g = groups.setdefault(b["fp"], {})
+        g[b["a"]] = b["tokens"]
+        g[b["b"]] = b["tokens"]
+    current = {fp: sum(g.values()) for fp, g in groups.items()}
+    where = {fp: "; ".join(sorted(g)) for fp, g in groups.items()}
     header = ["Exact duplicated blocks (>= %d tokens) when the gate was introduced (ratchet)." % a.min_tokens,
-              "key = fileA|fileB|fingerprint of the block's first %d tokens, value = tokens in the block (summed over its copies)." % a.min_tokens,
-              "Only ever remove lines; never raise a value. See docs/plan/quality-gates.md."]
+              "key = hash of the block's first %d tokens (same in every copy), value = tokens in all its copies." % a.min_tokens,
+              "Only ever remove lines or lower values. See docs/plan/quality-gates.md."]
     print("dupes: %d files, %d tokens, %.1f%% duplicated, %d distinct blocks of >= %d tokens (exact)"
           % (len(toks), r["total_tokens"], 100 * r["duplicated_share"], len(current), a.min_tokens))
     return finish(a, "dupes", "tokens", current, where, header, fmtv)

@@ -90,7 +90,8 @@ def java_files(paths):
     for p in paths:
         if os.path.isfile(p):
             yield p
-        for root, _, files in os.walk(p):
+        for root, dirs, files in os.walk(p):
+            dirs.sort()
             for f in sorted(files):
                 if f.endswith(".java"):
                     yield os.path.join(root, f)

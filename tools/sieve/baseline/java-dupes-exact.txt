@@ -16,42 +16,41 @@
 # limitations under the License.
 #
 # Exact duplicated blocks (>= 60 tokens) when the gate was introduced (ratchet).
-# key = fileA|fileB|fingerprint of the block's first 60 tokens, value = tokens in the block (summed over its copies).
-# Only ever remove lines; never raise a value. See docs/plan/quality-gates.md.
-src/java/org/apache/cassandra/autonomic/analyze/detectors/DegradedSelfDetector.java|src/java/org/apache/cassandra/autonomic/analyze/detectors/LatencySloBreachDetector.java|967e15781869	65
-src/java/org/apache/cassandra/autonomic/analyze/detectors/SplitOutcomeDetectors.java|src/java/org/apache/cassandra/autonomic/analyze/detectors/SplitOutcomeDetectors.java|137d7d6d7fe5	127
-src/java/org/apache/cassandra/autonomic/analyze/detectors/SplitOutcomeDetectors.java|src/java/org/apache/cassandra/autonomic/analyze/detectors/SplitOutcomeDetectors.java|e192afaca74f	65
-src/java/org/apache/cassandra/autonomic/coord/LedgerTransformation.java|src/java/org/apache/cassandra/autonomic/layout/LayoutTransformation.java|0e2a13f540bf	76
-src/java/org/apache/cassandra/autonomic/execute/actuators/PartitionSplitActuator.java|src/java/org/apache/cassandra/autonomic/execute/actuators/PartitionSplitActuator.java|149e8821dbab	99
-src/java/org/apache/cassandra/autonomic/execute/actuators/PartitionSplitActuator.java|src/java/org/apache/cassandra/autonomic/execute/actuators/PartitionSplitActuator.java|dede29153dbe	61
-src/java/org/apache/cassandra/autonomic/execute/actuators/PartitionSplitActuator.java|src/java/org/apache/cassandra/autonomic/execute/actuators/PartitionUnsplitActuator.java|072e30288632	79
-src/java/org/apache/cassandra/autonomic/execute/actuators/PartitionSplitActuator.java|src/java/org/apache/cassandra/autonomic/execute/actuators/PartitionUnsplitActuator.java|1fb403466224	65
-src/java/org/apache/cassandra/autonomic/execute/actuators/PartitionSplitActuator.java|src/java/org/apache/cassandra/autonomic/execute/actuators/PartitionUnsplitActuator.java|38170dce21ac	76
-src/java/org/apache/cassandra/autonomic/execute/actuators/PartitionSplitActuator.java|src/java/org/apache/cassandra/autonomic/execute/actuators/PartitionUnsplitActuator.java|4346abc9c1cc	88
-src/java/org/apache/cassandra/autonomic/execute/actuators/PartitionSplitActuator.java|src/java/org/apache/cassandra/autonomic/execute/actuators/PartitionUnsplitActuator.java|8912384da8f6	68
-src/java/org/apache/cassandra/autonomic/execute/actuators/PartitionSplitActuator.java|src/java/org/apache/cassandra/autonomic/execute/actuators/PartitionUnsplitActuator.java|91c98d664c82	68
-src/java/org/apache/cassandra/autonomic/execute/actuators/PartitionSplitActuator.java|src/java/org/apache/cassandra/autonomic/execute/actuators/PartitionUnsplitActuator.java|92ef47d51418	88
-src/java/org/apache/cassandra/autonomic/execute/actuators/PartitionSplitActuator.java|src/java/org/apache/cassandra/autonomic/execute/actuators/PartitionUnsplitActuator.java|96da15d72dae	83
-src/java/org/apache/cassandra/autonomic/execute/actuators/PartitionSplitActuator.java|src/java/org/apache/cassandra/autonomic/execute/actuators/PartitionUnsplitActuator.java|97d8db75c215	80
-src/java/org/apache/cassandra/autonomic/execute/actuators/PartitionSplitActuator.java|src/java/org/apache/cassandra/autonomic/execute/actuators/PartitionUnsplitActuator.java|af8c85dc3390	82
-src/java/org/apache/cassandra/autonomic/execute/actuators/PartitionSplitActuator.java|src/java/org/apache/cassandra/autonomic/execute/actuators/PartitionUnsplitActuator.java|be5ca87684c9	88
-src/java/org/apache/cassandra/autonomic/execute/actuators/PartitionSplitActuator.java|src/java/org/apache/cassandra/autonomic/execute/actuators/PartitionUnsplitActuator.java|c0b4a706ef43	176
-src/java/org/apache/cassandra/autonomic/execute/actuators/PartitionSplitActuator.java|src/java/org/apache/cassandra/autonomic/execute/actuators/PartitionUnsplitActuator.java|c4621042c68f	68
-src/java/org/apache/cassandra/autonomic/execute/actuators/PartitionSplitActuator.java|src/java/org/apache/cassandra/autonomic/execute/actuators/PartitionUnsplitActuator.java|d87f45b57fc4	63
-src/java/org/apache/cassandra/autonomic/execute/actuators/PartitionSplitActuator.java|src/java/org/apache/cassandra/autonomic/execute/actuators/PartitionUnsplitActuator.java|e418507a4447	60
-src/java/org/apache/cassandra/autonomic/execute/actuators/PartitionSplitActuator.java|src/java/org/apache/cassandra/autonomic/execute/actuators/PartitionUnsplitActuator.java|f8c8ef0f0040	72
-src/java/org/apache/cassandra/autonomic/layout/BackfillTask.java|src/java/org/apache/cassandra/autonomic/layout/BackfillTask.java|ac3dbbff98b9	79
-src/java/org/apache/cassandra/autonomic/layout/BackfillTask.java|src/java/org/apache/cassandra/autonomic/layout/BackfillTask.java|f35efcb68e84	61
-src/java/org/apache/cassandra/autonomic/layout/BackfillTask.java|src/java/org/apache/cassandra/autonomic/layout/BasePurge.java|f238f3863676	67
-src/java/org/apache/cassandra/autonomic/layout/BasePurge.java|src/java/org/apache/cassandra/autonomic/layout/HintReport.java|b804204f8420	60
-src/java/org/apache/cassandra/autonomic/layout/LayoutReads.java|src/java/org/apache/cassandra/autonomic/layout/LayoutReads.java|6f1ac03b4df8	69
-src/java/org/apache/cassandra/autonomic/layout/LayoutRegistry.java|src/java/org/apache/cassandra/autonomic/layout/LayoutRegistry.java|5e6770033d85	61
-src/java/org/apache/cassandra/autonomic/layout/NaturalReplicas.java|src/java/org/apache/cassandra/autonomic/layout/NaturalReplicas.java|a66d0f2350ca	62
-src/java/org/apache/cassandra/autonomic/monitor/sensors/ClientRequestSensor.java|src/java/org/apache/cassandra/autonomic/monitor/sensors/CompactionSensor.java|55eaa5631e54	60
-src/java/org/apache/cassandra/autonomic/monitor/sensors/ClientRequestSensor.java|src/java/org/apache/cassandra/autonomic/monitor/sensors/TableSensor.java|55eaa5631e54	60
-src/java/org/apache/cassandra/autonomic/plan/policies/PartitionSplitPolicy.java|src/java/org/apache/cassandra/autonomic/plan/policies/PartitionSplitPolicy.java|b00536edab6a	77
-src/java/org/apache/cassandra/autonomic/plan/policies/PartitionSplitPolicy.java|src/java/org/apache/cassandra/autonomic/plan/policies/PartitionSplitPolicy.java|c7acaed42436	84
-src/java/org/apache/cassandra/autonomic/plan/policies/PartitionSplitPolicy.java|src/java/org/apache/cassandra/autonomic/plan/policies/PartitionSplitPolicy.java|cbd5f032697d	67
-src/java/org/apache/cassandra/autonomic/plan/policies/PartitionSplitPolicy.java|src/java/org/apache/cassandra/autonomic/plan/policies/PartitionSplitPolicy.java|f1a4a9f64e63	136
-src/java/org/apache/cassandra/autonomic/plan/policies/PartitionSplitPolicy.java|src/java/org/apache/cassandra/autonomic/plan/policies/PartitionUnsplitPolicy.java|8d166e5d75b0	62
-src/java/org/apache/cassandra/autonomic/plan/policies/PartitionSplitPolicy.java|src/java/org/apache/cassandra/autonomic/plan/policies/PartitionUnsplitPolicy.java|a6fd46ac4d92	74
+# key = hash of the block's first 60 tokens (same in every copy), value = tokens in all its copies.
+# Only ever remove lines or lower values. See docs/plan/quality-gates.md.
+072e30288632	158
+0e2a13f540bf	152
+137d7d6d7fe5	188
+149e8821dbab	198
+1fb403466224	130
+38170dce21ac	152
+4346abc9c1cc	176
+55eaa5631e54	180
+5e6770033d85	122
+6f1ac03b4df8	138
+8912384da8f6	136
+8d166e5d75b0	124
+91c98d664c82	136
+92ef47d51418	176
+967e15781869	130
+96da15d72dae	166
+97d8db75c215	160
+a66d0f2350ca	124
+a6fd46ac4d92	148
+ac3dbbff98b9	158
+af8c85dc3390	164
+b00536edab6a	154
+b804204f8420	120
+be5ca87684c9	176
+c0b4a706ef43	352
+c4621042c68f	136
+c7acaed42436	168
+cbd5f032697d	134
+d87f45b57fc4	126
+dede29153dbe	122
+e192afaca74f	130
+e418507a4447	120
+f1a4a9f64e63	204
+f238f3863676	134
+f35efcb68e84	122
+f8c8ef0f0040	144
