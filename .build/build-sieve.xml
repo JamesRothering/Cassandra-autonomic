@@ -46,7 +46,7 @@
     <!-- Unit tests of the autonomic layer under JaCoCo, then an XML report limited to the layer's classes. Minutes. -->
     <target name="sieve-coverage" depends="build-test,jacoco-init" description="JaCoCo XML report of the autonomic unit tests (input of sieve-crap-gate)">
         <mkdir dir="${sieve.out.dir}"/>
-        <fileset id="sieve.tests" dir="${test.unit.src}" includes="org/apache/cassandra/autonomic/**/*Test.java"/>
+        <fileset id="sieve.tests" dir="${test.unit.src}" includes="org/apache/cassandra/autonomic/**/*Test.java" excludes="**/Abstract*"/>
         <pathconvert pathsep="${line.separator}" property="sieve.testlist" refid="sieve.tests">
             <map from="${test.unit.src}/" to=""/>
         </pathconvert>
