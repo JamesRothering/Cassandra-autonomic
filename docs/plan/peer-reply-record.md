@@ -178,9 +178,32 @@ parallel worktrees.
   before any assertion (write timeouts in the write phase, a CMS log initialisation failure, seeds not up), at load
   averages of 5 to 12 from other workers' builds that do not take the lock. Not a finding about the layer; listed
   because it limited the repeatability count.
-- **The timeout run passed its checks but errored at teardown** ("Unterminated threads" on node 3 after the cluster
+- **Timeouts in-JVM (round 3, 50% of node 3's read replies dropped):** observers counted node 3's timeouts apart
+  (at least `min_timeouts` in 24 samples, at most 6 in the window) while its reply median stayed at its history, and no
+  healthy peer had timeouts; but its timeout fraction stayed near 1% (6 timeouts against about 1,200 replies), so it
+  was never slow on timeouts and no diagnosis was raised. Why a 50% drop yields so few expired callbacks was not
+  found (**unverified**: routing away after the first timeouts, which the snitch receives as 5 s samples). Slowness
+  on timeouts is shown end to end from the hub in a unit test only.
+- **Round 1:** the timeout run passed its checks but errored at teardown ("Unterminated threads" on node 3 after the cluster
   closed; round 1). Its data: only node 3 had timeouts (up to 2 in the window, both observers), its median stayed at
   3.8 ms. Not rerun.
 - **RANGE_RSP** is tagged from code reading only; no in-JVM run used range reads.
 - Not run: any JDK 21 run of the branch code; JDK 21 9-node runs (both errored in round 1); the timeout case on the
   branch code; real separate machines; a microbenchmark of the hot path.
+
+## Independent review fixes (`3604956306`)
+
+| # | Finding | Fix | Test (outcome before the fix, from the old code path) |
+|---|---|---|---|
+| 1 | Timeouts alone made a peer slow with no comparison; an overloaded coordinator (callbacks expiring for every peer) made every peer slow, withheld `degraded_self`, and made `degraded_peer` the root cause of `latency_slo_breach`. Range replies were not attempts. | Slow on timeouts only with at least `min_timeouts`, and a timeout fraction (over read replies, range replies and timeouts, new signal `peer.read_attempts`) at least `timeout_fraction` above, and `peer_ratio` times, the other peers' median fraction. `degraded_self` is not withheld by a contradicted slow verdict, nor when every known peer is slow. | `PeerDetectorsTest.timeoutsOnEveryPeerMakeNoPeerSlowAndBlameThisNode` (before: both peers slow, `degraded_self` withheld), `rangeRepliesCountAsAttempts` (before: 3 timeouts slow), `contradictedSlowPeerDoesNotWithholdDegradedSelf` (before: withheld), `timeoutsWellAboveTheOtherPeerMakeItSlow`; end to end from the hub: `PeerReplyRecordTest.timeoutPathFromTheFeedToTheVerdict` (100 timeouts in 400 attempts: slow when only that peer times out, healthy when both do; before: slow in both) |
+| 2 | Observations were timed by `peer.reply_samples`, refreshed every 10 s without new replies: `for_evaluations` could be met on the same ~8 replies (a GC pause, then routing avoids the peer). | The sensor emits `peer.read_attempts` only for a 10 s interval with new attempts, and the detector times observations by it: `for_evaluations` (4) needs four intervals with fresh replies or timeouts. **Choice:** no larger reply count in the median. Round 1 showed observers the snitch steers away after 10 to 12 slow replies; a 30-reply median would mix in their pre-fault fast replies, make them publish "healthy" and contradict the observers that do see the fault. The 4-interval rule covers the GC case instead. | `persistenceCountsOnlyIntervalsWithNewReplies` (before: opened on the second evaluation) |
+| 3 | The healthy margin rested on one criterion. | **Not changed.** An excess of `max(5 ms, baseline)` means a median of 2x the history, which `own_ratio` 3.0 already implies (excess at least 2x history), so it adds nothing. The three margins are reported below. | - |
+| 4 | The first qualifying interval seeded the history and kept about 94% weight after 6 intervals. | Plain mean until established, then the decaying average. | `PeerReplyRecordTest.historyIsAPlainMeanUntilEstablished` (slow first interval of 180 ms then 3 ms: mean 32 ms; before: about 170 ms) |
+| 5a | Severity dropped WARN to INFO during the hold. | A confirmed diagnosis keeps CONFIRMED while held. | `confirmedDiagnosisKeepsItsSeverityWhileHeld` (before: INFO) |
+| 5b | History keyed by address survived node replacement. | The track records the host id; a different host id at the address starts a new track. | not unit-tested (needs cluster metadata); read from code |
+| 5c | Opinions aged by the publisher's wall clock. | Not fixed: skew beyond the 120 s window would drop or keep opinions wrongly. **Owner question** (age by the receiver's gossip version arrival instead). | - |
+| 5d | A frozen history never relearns (a peer slow for good stays "slow" until restart). | Not fixed. **Owner question:** a relearn period like `cache_miss_pressure`'s `relearn_after_ms`. | - |
+| 5e | Hot-path contention not measured. | Not done (no microbenchmark). | - |
+
+"Before" outcomes are derived from the old code path, not executed: the new tests use the new `Input` constructor and
+signal, so they do not compile against the old code.

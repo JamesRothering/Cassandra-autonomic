@@ -386,11 +386,31 @@ public class PeerLatencySensor implements Sensor
             int[] o = opinions.getOrDefault(id, new int[2]);
             emit(sink, Signals.PEER_OPINIONS_SLOW, subject, now, o[0]);
             emit(sink, Signals.PEER_OPINIONS_HEALTHY, subject, now, o[1]);
-            if (v.state != PeerLatencyRule.State.UNKNOWN)
-                mine.put(id, v.state == PeerLatencyRule.State.SLOW ? 'S' : 'H');
+            Character opinion = opinion(v, in);
+            if (opinion != null)
+                mine.put(id, opinion);
         }
         if (cfg.publish_opinions)
             publish(mine, now);
+    }
+
+    /** A "healthy" opinion needs a reply at most this old. */
+    static final long HEALTHY_OPINION_MAX_AGE_MILLIS = 30_000;
+
+    /**
+     * The opinion this node gossips: S when slow; H only when healthy on a reply at most 30 s old; else none. An
+     * observer that routing has steered away from a peer has no current view of it: in a 3-node run (round 3) node 1's
+     * last interval mixed fast replies from before the fault with a few slow ones (median 6.6 ms), it kept saying H for
+     * 2 minutes after it stopped reading node 3, and contradicted node 2, which saw node 3 at 37 ms all along.
+     */
+    @VisibleForTesting
+    static Character opinion(PeerLatencyRule.Verdict v, PeerLatencyRule.Input in)
+    {
+        if (v.state == PeerLatencyRule.State.SLOW)
+            return 'S';
+        if (v.state == PeerLatencyRule.State.HEALTHY && in.newestAgeMillis <= HEALTHY_OPINION_MAX_AGE_MILLIS)
+            return 'H';
+        return null;
     }
 
     @VisibleForTesting

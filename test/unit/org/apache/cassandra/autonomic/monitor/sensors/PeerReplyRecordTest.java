@@ -383,6 +383,23 @@ public class PeerReplyRecordTest
         assertTrue(PeerLatencySensor.Opinions.parse("v1 5").byPeer.isEmpty());
     }
 
+    /** A healthy opinion needs a fresh reply; a slow one stands while the window holds it. */
+    @Test
+    public void healthyOpinionNeedsAFreshReply()
+    {
+        AutonomicConfig.PeerLatencyConfig cfg = new AutonomicConfig.PeerLatencyConfig();
+        PeerLatencyRule rule = new PeerLatencyRule(cfg);
+        Map<String, PeerLatencyRule.Input> peers = new HashMap<>();
+        peers.put("x", new PeerLatencyRule.Input(6_600, 1_726, 40_000, 3_800, 0, 1_727));   // mixed interval, then avoided
+        peers.put("y", new PeerLatencyRule.Input(3_800, 5_000, 50, 3_800, 0, 5_000));
+        PeerLatencyRule.Verdict vx = rule.judge("x", peers);
+        assertEquals(PeerLatencyRule.State.HEALTHY, vx.state);
+        assertNull(PeerLatencySensor.opinion(vx, peers.get("x")));
+        assertEquals(Character.valueOf('H'), PeerLatencySensor.opinion(rule.judge("y", peers), peers.get("y")));
+        peers.put("x", new PeerLatencyRule.Input(36_600, 1_726, 100_000, 3_800, 0, 1_727));  // slow, then avoided
+        assertEquals(Character.valueOf('S'), PeerLatencySensor.opinion(rule.judge("x", peers), peers.get("x")));
+    }
+
     /** X2 is reserved for the opinions; X1 is BasePurge's. */
     @Test
     public void opinionStateIsX2AndNotBasePurges()
