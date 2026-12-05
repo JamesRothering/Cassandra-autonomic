@@ -27,6 +27,7 @@
     <property name="sieve.test.src" value="${test.unit.src}/org/apache/cassandra/autonomic"/>
     <property name="sieve.crap.limit" value="12"/>
     <property name="sieve.dupes.min-tokens" value="60"/>
+    <property name="sieve.dupes.review-top" value="15"/>
     <property name="sieve.coverage.report" value="${sieve.out.dir}/autonomic-jacoco.xml"/>
 
     <macrodef name="sieve-python">
@@ -99,6 +100,18 @@
             <arg value="--min-tokens"/>
             <arg value="${sieve.dupes.min-tokens}"/>
         </sieve-python>
+        <!-- Structural duplicates (renamed variables and values): listed for review, never a failure. -->
+        <echo message="Structural duplicates, for review only (largest first):"/>
+        <exec executable="${sieve.python}" failonerror="false">
+            <arg value="${sieve.dir}/dupes.py"/>
+            <arg value="--mode"/>
+            <arg value="structural"/>
+            <arg value="--min-tokens"/>
+            <arg value="${sieve.dupes.min-tokens}"/>
+            <arg value="--top"/>
+            <arg value="${sieve.dupes.review-top}"/>
+            <arg value="${sieve.src}"/>
+        </exec>
     </target>
 
     <!-- Every Cargo crate in the tree, CRAP limit 6, no baseline. Passes when there is no Rust. -->
