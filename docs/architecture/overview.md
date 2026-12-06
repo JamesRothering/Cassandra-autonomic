@@ -827,9 +827,9 @@ autonomic:
   observation_retention: 30m
   max_series: 5000
   history_ttl: 30d
-  slo:                                # inputs to detectors
-    read_latency_p99: 50ms
-    write_latency_p99: 20ms
+  slo:                                # inputs to detectors; unset = learned per node (docs/plan/learned-latency-slo.md)
+    # read_latency_p99: 50ms
+    # write_latency_p99: 20ms
   sampling:
     enabled: true
     window: 10s

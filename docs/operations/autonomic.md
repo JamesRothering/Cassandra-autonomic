@@ -69,7 +69,7 @@ The settings that matter most:
 | `dry_run` | `true` | Plan and record only. |
 | `startup_grace` | `5m` | Time after start before the layer is armed. |
 | `monitor_interval`, `analyze_interval` | `5s`, `15s` | How often it measures and diagnoses. |
-| `slo.read_latency_p99`, `slo.write_latency_p99` | `50ms`, `20ms` | Your latency targets. Set them to your real SLO: they drive `latency_slo_breach` and the verdict of an action. |
+| `slo.read_latency_p99`, `slo.write_latency_p99` | unset (learned) | Your latency targets for `latency_slo_breach` and `degraded_self`. Unset, the node learns one per class (read, write) for itself and each table: 3 times (`slo.learned_multiplier`) the median of its own p99 over the last hour (`slo.learning_window`), at least 5 ms (`slo.learned_floor`), from intervals with at least `safety.guard_min_ops_per_sec` traffic. No latency breach is reported until 30 minutes (`slo.min_learning`) have been learned; the learned baselines survive a restart. A value set here wins; the learned one is still shown in the evidence and in `system_views.autonomic_status` (`latency_slo.read`, `latency_slo.write`). |
 | `safety.max_actions_per_hour` | `6` | Node-scoped action rate (section 2). |
 | `safety.node_approval`, `safety.cluster_approval` | `auto`, `manual` | Whether an action waits for `nodetool autonomic approve`. |
 | `actuators.<name>.enabled` | `false` | Per-actuator gate. `nodetool autonomic actuators` lists them. |

@@ -28,6 +28,7 @@ import org.apache.cassandra.config.YamlConfigurationLoader;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 public class AutonomicConfigTest
@@ -45,6 +46,9 @@ public class AutonomicConfigTest
     "  slo:\n" +
     "    read_latency_p99: 80ms\n" +
     "    write_latency_p99: 20ms\n" +
+    "    learned_multiplier: 2.5\n" +
+    "    learned_floor: 8ms\n" +
+    "    learning_window: 2h\n" +
     "  sampling:\n" +
     "    enabled: true\n" +
     "    window: 10s\n" +
@@ -91,7 +95,13 @@ public class AutonomicConfigTest
         assertEquals(5000, c.monitor_interval.toMilliseconds());
         assertEquals(300_000, c.startup_grace.toMilliseconds());
         assertEquals(5000, c.max_series);
-        assertEquals(50, c.slo.read_latency_p99.toMilliseconds());
+        assertNull(c.slo.read_latency_p99);   // unset: learned (G-4)
+        assertNull(c.slo.write_latency_p99);
+        assertEquals(3.0, c.slo.learned_multiplier, 0.0);
+        assertEquals(5, c.slo.learned_floor.toMilliseconds());
+        assertEquals(3_600_000, c.slo.learning_window.toMilliseconds());
+        assertEquals(1_800_000, c.slo.min_learning.toMilliseconds());
+        assertEquals(86_400_000, c.slo.relearn_after.toMilliseconds());
         assertEquals("manual", c.safety.cluster_approval);
         assertEquals(10.0, c.safety.guard_min_ops_per_sec, 0.0);
         assertEquals(10.0, c.cache.min_requests_per_sec, 0.0);
@@ -114,6 +124,9 @@ public class AutonomicConfigTest
         assertEquals(1234, c.max_series);
         assertEquals(30L * 24 * 3600, c.history_ttl.toSeconds());
         assertEquals(80, c.slo.read_latency_p99.toMilliseconds());
+        assertEquals(2.5, c.slo.learned_multiplier, 0.0);
+        assertEquals(8, c.slo.learned_floor.toMilliseconds());
+        assertEquals(7_200_000, c.slo.learning_window.toMilliseconds());
         assertEquals(256, c.sampling.capacity);
         assertEquals(3, c.safety.max_actions_per_hour);
         assertEquals(0.5, c.safety.max_step_fraction, 0.0);

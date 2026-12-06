@@ -155,8 +155,7 @@ public class DetectorsTest
 
     private LatencySloBreachDetector latency(Object... kv)
     {
-        AutonomicConfig c = new AutonomicConfig();
-        return LatencySloBreachDetector.fromConfig(opts(kv), c.slo); // 50ms read, 20ms write
+        return LatencySloBreachDetector.fromConfig(opts(kv), LatencySloTest.operatorSlo()); // 50ms read, 20ms write
     }
 
     @Test

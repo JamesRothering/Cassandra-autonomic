@@ -60,6 +60,9 @@ public class RequestThrottleTest extends TestBaseImpl
          .set("autonomic.safety.cooldown_after_commit", "1s")
          .set("autonomic.safety.max_actions_per_hour", 100)
          .set("autonomic.safety.max_actions_per_actuator_per_hour", 100)
+         // an operator SLO: these scenarios test the policies against a set SLO, not its learning (LearnedLatencySloRealNodeTest)
+         .set("autonomic.slo.read_latency_p99", "50ms")
+         .set("autonomic.slo.write_latency_p99", "20ms")
          .set("autonomic.detectors", Map.of("latency_slo_breach", Map.of("for_evaluations", 3),
                                             "pool_saturation", Map.of("enabled", false)))
          .set("autonomic.actuators", Map.of("request_throttle", Map.of("enabled", true, "min_requests_per_second", FLOOR, "increase_step", 512,

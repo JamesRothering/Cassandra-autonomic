@@ -71,6 +71,9 @@ public class LoadSpikeScenarioTest extends TestBaseImpl
          .set("autonomic.safety.cooldown_after_commit", "1s")
          .set("autonomic.safety.max_actions_per_hour", 100)
          .set("autonomic.safety.max_actions_per_actuator_per_hour", 100)
+         // an operator SLO: these scenarios test the policies against a set SLO, not its learning (LearnedLatencySloRealNodeTest)
+         .set("autonomic.slo.read_latency_p99", "50ms")
+         .set("autonomic.slo.write_latency_p99", "20ms")
          .set("autonomic.detectors", Map.of("pool_saturation", Map.of("pending_tasks", 10, "for_evaluations", 3),
                                             "latency_slo_breach", Map.of("for_evaluations", 3)))
          .set("autonomic.actuators", Map.of("read_pool", Map.of("enabled", true, "baseline_window", "2s", "observation_window", "2s"),

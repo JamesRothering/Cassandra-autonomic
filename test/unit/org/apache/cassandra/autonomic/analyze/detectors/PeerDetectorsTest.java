@@ -172,7 +172,7 @@ public class PeerDetectorsTest
 
     private Detector self(Object... kv)
     {
-        return DegradedSelfDetector.fromConfig(opts(kv), new AutonomicConfig().slo); // 50ms read, 20ms write
+        return DegradedSelfDetector.fromConfig(opts(kv), LatencySloTest.operatorSlo()); // 50ms read, 20ms write
     }
 
     private List<Diagnosis> selfTick(Detector d, double readP99, double... peerScores)

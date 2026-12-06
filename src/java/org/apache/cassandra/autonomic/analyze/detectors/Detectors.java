@@ -23,7 +23,11 @@ import java.util.List;
 import java.util.Map;
 
 import org.apache.cassandra.autonomic.analyze.Detector;
+import org.apache.cassandra.autonomic.analyze.ThresholdDetector;
 import org.apache.cassandra.autonomic.config.AutonomicConfig;
+import org.apache.cassandra.autonomic.model.Subject;
+import org.apache.cassandra.schema.Schema;
+import org.apache.cassandra.schema.TableMetadata;
 
 /** The built-in detectors, built from {@code autonomic.detectors}; a detector is on unless its {@code enabled} is false. */
 public final class Detectors
@@ -35,10 +39,16 @@ public final class Detectors
     public static List<Detector> build(AutonomicConfig config)
     {
         List<Detector> out = new ArrayList<>();
+        // one learned SLO, shared by the two detectors that judge latency against it; built (and its settings
+        // validated) only if one of them is enabled
+        ThresholdDetector.Settings latency = LatencySloBreachDetector.settings(options(config, LatencySloBreachDetector.NAME));
+        LatencySlo slo = enabled(config, LatencySloBreachDetector.NAME) || enabled(config, DegradedSelfDetector.NAME)
+                         ? new LatencySlo(LatencySlo.Settings.fromConfig(config, latency.maxSubjects, latency.raise, latency.clear), Detectors::tableId)
+                         : null;
         if (enabled(config, HotPartitionDetector.NAME))
             out.add(HotPartitionDetector.fromConfig(options(config, HotPartitionDetector.NAME)));
         if (enabled(config, LatencySloBreachDetector.NAME))
-            out.add(LatencySloBreachDetector.fromConfig(options(config, LatencySloBreachDetector.NAME), config.slo));
+            out.add(new LatencySloBreachDetector(latency, slo));
         if (enabled(config, TombstoneOverloadDetector.NAME))
             out.add(TombstoneOverloadDetector.fromConfig(options(config, TombstoneOverloadDetector.NAME)));
         if (enabled(config, CompactionBacklogDetector.NAME))
@@ -56,10 +66,17 @@ public final class Detectors
         if (enabled(config, DegradedPeerDetector.NAME))
             out.add(DegradedPeerDetector.fromConfig(options(config, DegradedPeerDetector.NAME)));
         if (enabled(config, DegradedSelfDetector.NAME))
-            out.add(DegradedSelfDetector.fromConfig(options(config, DegradedSelfDetector.NAME), config.slo));
+            out.add(DegradedSelfDetector.fromConfig(options(config, DegradedSelfDetector.NAME), slo));
         if (enabled(config, RepairOverdueDetector.NAME))
             out.add(RepairOverdueDetector.fromConfig(options(config, RepairOverdueDetector.NAME)));
         return out;
+    }
+
+    /** The id of the table a subject names, from the schema; null if there is none. */
+    private static String tableId(Subject subject)
+    {
+        TableMetadata t = Schema.instance.getTableMetadata(subject.keyspace, subject.table);
+        return t == null ? null : t.id.toString();
     }
 
     public static boolean enabled(AutonomicConfig config, String name)
