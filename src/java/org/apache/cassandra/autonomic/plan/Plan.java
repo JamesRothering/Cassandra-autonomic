@@ -21,6 +21,8 @@ import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 
+import org.apache.cassandra.autonomic.model.Action;
+
 public final class Plan
 {
     public final UUID id;

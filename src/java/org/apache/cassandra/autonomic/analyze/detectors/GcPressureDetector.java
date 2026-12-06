@@ -20,11 +20,11 @@ package org.apache.cassandra.autonomic.analyze.detectors;
 import java.util.Map;
 import java.util.Set;
 
-import org.apache.cassandra.autonomic.analyze.Severity;
 import org.apache.cassandra.autonomic.analyze.ThresholdDetector;
 import org.apache.cassandra.autonomic.knowledge.KnowledgeView;
-import org.apache.cassandra.autonomic.monitor.SignalId;
-import org.apache.cassandra.autonomic.monitor.Subject;
+import org.apache.cassandra.autonomic.model.Severity;
+import org.apache.cassandra.autonomic.model.SignalId;
+import org.apache.cassandra.autonomic.model.Subject;
 import org.apache.cassandra.autonomic.monitor.sensors.Signals;
 
 /** Fraction of wall time spent in GC at or above {@code time_fraction} (default 0.1); CRITICAL at 0.3 and above. */

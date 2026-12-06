@@ -27,20 +27,20 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
 import java.util.function.Predicate;
 
-import org.apache.cassandra.autonomic.analyze.Diagnosis;
-import org.apache.cassandra.autonomic.analyze.Severity;
 import org.apache.cassandra.autonomic.analyze.detectors.LatencySloBreachDetector;
 import org.apache.cassandra.autonomic.analyze.detectors.PoolSaturationDetector;
-import org.apache.cassandra.autonomic.execute.ActionRecord;
-import org.apache.cassandra.autonomic.execute.ActionState;
 import org.apache.cassandra.autonomic.execute.Actuator;
 import org.apache.cassandra.autonomic.execute.actuators.AdvertisedSeverityActuator;
 import org.apache.cassandra.autonomic.execute.actuators.RequestPoolActuator;
 import org.apache.cassandra.autonomic.execute.actuators.RequestThrottleActuator;
 import org.apache.cassandra.autonomic.knowledge.KnowledgeView;
-import org.apache.cassandra.autonomic.monitor.SignalId;
-import org.apache.cassandra.autonomic.monitor.Subject;
-import org.apache.cassandra.autonomic.plan.ActionScope;
+import org.apache.cassandra.autonomic.model.ActionRecord;
+import org.apache.cassandra.autonomic.model.ActionScope;
+import org.apache.cassandra.autonomic.model.ActionState;
+import org.apache.cassandra.autonomic.model.Diagnosis;
+import org.apache.cassandra.autonomic.model.Severity;
+import org.apache.cassandra.autonomic.model.SignalId;
+import org.apache.cassandra.autonomic.model.Subject;
 import org.apache.cassandra.autonomic.plan.Plan;
 import org.apache.cassandra.autonomic.plan.Policy;
 

@@ -30,7 +30,6 @@ import org.apache.cassandra.tcm.Transformation;
 import org.apache.cassandra.tcm.membership.NodeId;
 import org.apache.cassandra.tcm.serialization.AsymmetricMetadataSerializer;
 import org.apache.cassandra.tcm.serialization.Version;
-import org.apache.cassandra.utils.ByteBufferUtil;
 
 /**
  * Records that the owner of a {@link Phase#STEADY} key has written its base partition tombstone (ADR-033): the key is
@@ -41,7 +40,7 @@ import org.apache.cassandra.utils.ByteBufferUtil;
  * <p>It carries the base state of the partition after the release (design 11.5): {@code TOMBSTONED} with the tombstone
  * time {@code Tt} (0 if unknown), or {@code RESIDUE}. The first is what every release meant before format 2.
  */
-public final class ReleaseKey extends LayoutTransformation
+public final class ReleaseKey extends KeyTransformation
 {
     public static final String NAME = "org.apache.cassandra.autonomic.layout.ReleaseKey";
     public static final Serializer serializer = new Serializer();
@@ -50,9 +49,6 @@ public final class ReleaseKey extends LayoutTransformation
     /** Adds {@link #baseState} and {@link #baseTombstoneMicros}. */
     static final int FORMAT_2 = 2;
 
-    private final ClaimStep claim;
-    public final TableId logical;
-    public final ByteBuffer keyBytes;
     /** What the base partition holds after the release (design 11.5). */
     public final KeyState.BaseState baseState;
     /** {@code Tt} of the base tombstone in microseconds; 0 if unknown, and always 0 for {@code RESIDUE}. */
@@ -72,9 +68,7 @@ public final class ReleaseKey extends LayoutTransformation
 
     private ReleaseKey(ClaimStep claim, TableId logical, ByteBuffer keyBytes, KeyState.BaseState baseState, long baseTombstoneMicros)
     {
-        this.claim = claim;
-        this.logical = Objects.requireNonNull(logical);
-        this.keyBytes = TableLayout.key(keyBytes);
+        super(claim, logical, keyBytes);
         this.baseState = Objects.requireNonNull(baseState);
         this.baseTombstoneMicros = baseTombstoneMicros;
     }
@@ -85,21 +79,10 @@ public final class ReleaseKey extends LayoutTransformation
         return baseState != KeyState.BaseState.TOMBSTONED || baseTombstoneMicros != 0;
     }
 
-    public UUID actionId()
-    {
-        return claim.actionId;
-    }
-
     @Override
     public String name()
     {
         return NAME;
-    }
-
-    @Override
-    ClaimStep claimStep()
-    {
-        return claim;
     }
 
     @Override
@@ -115,25 +98,15 @@ public final class ReleaseKey extends LayoutTransformation
     }
 
     @Override
-    public boolean equals(Object o)
+    Object[] details()
     {
-        if (!(o instanceof ReleaseKey))
-            return false;
-        ReleaseKey r = (ReleaseKey) o;
-        return claim.equals(r.claim) && logical.equals(r.logical) && keyBytes.equals(r.keyBytes) && baseState == r.baseState
-               && baseTombstoneMicros == r.baseTombstoneMicros;
+        return new Object[]{ baseState, baseTombstoneMicros };
     }
 
     @Override
-    public int hashCode()
+    String describe()
     {
-        return Objects.hash(claim, logical, keyBytes, baseState, baseTombstoneMicros);
-    }
-
-    @Override
-    public String toString()
-    {
-        return "ReleaseKey{" + claim + ' ' + logical + " key=" + ByteBufferUtil.bytesToHex(keyBytes) + ' ' + baseState + " tt=" + baseTombstoneMicros + '}';
+        return " " + baseState + " tt=" + baseTombstoneMicros;
     }
 
     public static final class Serializer implements AsymmetricMetadataSerializer<Transformation, ReleaseKey>
@@ -147,10 +120,7 @@ public final class ReleaseKey extends LayoutTransformation
         {
             ReleaseKey r = (ReleaseKey) t;
             // the format 1 form when it says the same, so that a node that reads only format 1 can still read the log
-            out.writeByte(r.needsFormat2() ? FORMAT_2 : FORMAT);
-            r.claim.serialize(out);
-            r.logical.serialize(out);
-            writeKey(r.keyBytes, out);
+            r.writeHead(r.needsFormat2() ? FORMAT_2 : FORMAT, out);
             if (r.needsFormat2())
             {
                 out.writeByte(r.baseState.id);
@@ -162,23 +132,21 @@ public final class ReleaseKey extends LayoutTransformation
         public ReleaseKey deserialize(DataInputPlus in, Version version) throws IOException
         {
             int format = checkFormat(in.readByte(), FORMAT_2, NAME);
-            ClaimStep claim = ClaimStep.deserialize(in);
-            TableId logical = TableId.deserialize(in);
-            ByteBuffer key = readKey(in);
+            Head h = Head.read(in);
             if (format == FORMAT)
-                return new ReleaseKey(claim, logical, key, KeyState.BaseState.TOMBSTONED, 0);
+                return new ReleaseKey(h.claim, h.logical, h.keyBytes, KeyState.BaseState.TOMBSTONED, 0);
             int id = in.readByte();
             KeyState.BaseState base = KeyState.BaseState.fromId(id);
             if (base == null)
                 throw new IOException("Unknown base state " + id + " in autonomic transformation " + NAME);
-            return new ReleaseKey(claim, logical, key, base, in.readLong());
+            return new ReleaseKey(h.claim, h.logical, h.keyBytes, base, in.readLong());
         }
 
         @Override
         public long serializedSize(Transformation t, Version version)
         {
             ReleaseKey r = (ReleaseKey) t;
-            return 1 + ClaimStep.SERIALIZED_SIZE + r.logical.serializedSize() + keySize(r.keyBytes) + (r.needsFormat2() ? 1 + Long.BYTES : 0);
+            return r.headSize() + (r.needsFormat2() ? 1 + Long.BYTES : 0);
         }
     }
 }

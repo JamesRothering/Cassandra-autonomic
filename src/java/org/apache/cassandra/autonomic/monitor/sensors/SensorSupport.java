@@ -21,10 +21,10 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.function.Predicate;
 
-import org.apache.cassandra.autonomic.monitor.Observation;
-import org.apache.cassandra.autonomic.monitor.ObservationSink;
-import org.apache.cassandra.autonomic.monitor.SignalId;
-import org.apache.cassandra.autonomic.monitor.Subject;
+import org.apache.cassandra.autonomic.model.Observation;
+import org.apache.cassandra.autonomic.model.ObservationSink;
+import org.apache.cassandra.autonomic.model.SignalId;
+import org.apache.cassandra.autonomic.model.Subject;
 
 /** Helpers shared by the sensors. Not thread-safe: sensors are collected on the single monitor thread. */
 final class SensorSupport

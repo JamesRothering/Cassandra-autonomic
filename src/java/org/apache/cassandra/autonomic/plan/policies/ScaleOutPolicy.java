@@ -23,21 +23,21 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 
-import org.apache.cassandra.autonomic.analyze.Diagnosis;
 import org.apache.cassandra.autonomic.analyze.detectors.CapacityExhaustedDetector;
 import org.apache.cassandra.autonomic.coord.Lane;
-import org.apache.cassandra.autonomic.execute.ActionRecord;
 import org.apache.cassandra.autonomic.execute.Actuator;
 import org.apache.cassandra.autonomic.execute.actuators.ScaleOutActuator;
 import org.apache.cassandra.autonomic.knowledge.KnowledgeView;
-import org.apache.cassandra.autonomic.monitor.SignalId;
-import org.apache.cassandra.autonomic.monitor.Subject;
+import org.apache.cassandra.autonomic.model.Action;
+import org.apache.cassandra.autonomic.model.ActionRecord;
+import org.apache.cassandra.autonomic.model.ActionScope;
+import org.apache.cassandra.autonomic.model.Diagnosis;
+import org.apache.cassandra.autonomic.model.SignalId;
+import org.apache.cassandra.autonomic.model.Subject;
+import org.apache.cassandra.autonomic.model.VerifySpec;
 import org.apache.cassandra.autonomic.monitor.sensors.Signals;
-import org.apache.cassandra.autonomic.plan.Action;
-import org.apache.cassandra.autonomic.plan.ActionScope;
 import org.apache.cassandra.autonomic.plan.Plan;
 import org.apache.cassandra.autonomic.plan.Policy;
-import org.apache.cassandra.autonomic.plan.VerifySpec;
 import org.apache.cassandra.tcm.membership.Location;
 import org.apache.cassandra.utils.TimeUUID;
 

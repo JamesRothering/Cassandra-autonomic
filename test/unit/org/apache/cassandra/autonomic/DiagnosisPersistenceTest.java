@@ -29,12 +29,13 @@ import org.junit.Before;
 import org.junit.Test;
 
 import org.apache.cassandra.autonomic.analyze.Detector;
-import org.apache.cassandra.autonomic.analyze.Diagnosis;
-import org.apache.cassandra.autonomic.analyze.Severity;
+import org.apache.cassandra.autonomic.config.AutonomicConfig;
 import org.apache.cassandra.autonomic.knowledge.KnowledgeStore;
 import org.apache.cassandra.autonomic.knowledge.KnowledgeView;
-import org.apache.cassandra.autonomic.monitor.SignalId;
-import org.apache.cassandra.autonomic.monitor.Subject;
+import org.apache.cassandra.autonomic.model.Diagnosis;
+import org.apache.cassandra.autonomic.model.Severity;
+import org.apache.cassandra.autonomic.model.SignalId;
+import org.apache.cassandra.autonomic.model.Subject;
 import org.apache.cassandra.config.DatabaseDescriptor;
 import org.apache.cassandra.config.DurationSpec;
 import org.apache.cassandra.cql3.CQLTester;

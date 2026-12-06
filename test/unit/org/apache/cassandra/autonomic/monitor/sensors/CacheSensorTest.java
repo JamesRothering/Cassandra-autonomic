@@ -22,7 +22,7 @@ import java.util.List;
 
 import org.junit.Test;
 
-import org.apache.cassandra.autonomic.monitor.Subject;
+import org.apache.cassandra.autonomic.model.Subject;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNull;

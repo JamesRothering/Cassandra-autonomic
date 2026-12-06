@@ -27,12 +27,12 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
 
-import org.apache.cassandra.autonomic.AutonomicConfig;
+import org.apache.cassandra.autonomic.config.AutonomicConfig;
 import org.apache.cassandra.autonomic.layout.PartitionSizeEstimator;
-import org.apache.cassandra.autonomic.monitor.ObservationSink;
+import org.apache.cassandra.autonomic.model.ObservationSink;
+import org.apache.cassandra.autonomic.model.SignalId;
+import org.apache.cassandra.autonomic.model.Subject;
 import org.apache.cassandra.autonomic.monitor.Sensor;
-import org.apache.cassandra.autonomic.monitor.SignalId;
-import org.apache.cassandra.autonomic.monitor.Subject;
 import org.apache.cassandra.config.DatabaseDescriptor;
 import org.apache.cassandra.db.ColumnFamilyStore;
 import org.apache.cassandra.db.DecoratedKey;

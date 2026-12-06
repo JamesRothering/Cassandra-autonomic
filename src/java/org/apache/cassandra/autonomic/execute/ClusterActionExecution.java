@@ -32,7 +32,7 @@ import java.util.function.Supplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import org.apache.cassandra.autonomic.AutonomicConfig;
+import org.apache.cassandra.autonomic.config.AutonomicConfig;
 import org.apache.cassandra.autonomic.coord.Claim;
 import org.apache.cassandra.autonomic.coord.ClusterCoordinator;
 import org.apache.cassandra.autonomic.coord.ClusterCoordinator.Outcome;
@@ -40,9 +40,13 @@ import org.apache.cassandra.autonomic.coord.ClusterCoordinator.Status;
 import org.apache.cassandra.autonomic.coord.Lane;
 import org.apache.cassandra.autonomic.coord.Recent;
 import org.apache.cassandra.autonomic.knowledge.KnowledgeStore;
-import org.apache.cassandra.autonomic.monitor.Subject;
-import org.apache.cassandra.autonomic.plan.Action;
-import org.apache.cassandra.autonomic.plan.ActionScope;
+import org.apache.cassandra.autonomic.model.Action;
+import org.apache.cassandra.autonomic.model.ActionOutcome;
+import org.apache.cassandra.autonomic.model.ActionRecord;
+import org.apache.cassandra.autonomic.model.ActionScope;
+import org.apache.cassandra.autonomic.model.ActionState;
+import org.apache.cassandra.autonomic.model.Subject;
+import org.apache.cassandra.autonomic.model.Verdict;
 import org.apache.cassandra.autonomic.safety.Reasons;
 import org.apache.cassandra.utils.JVMStabilityInspector;
 

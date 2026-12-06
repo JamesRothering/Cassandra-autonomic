@@ -21,7 +21,8 @@ import java.util.List;
 import java.util.Set;
 
 import org.apache.cassandra.autonomic.knowledge.KnowledgeView;
-import org.apache.cassandra.autonomic.monitor.SignalId;
+import org.apache.cassandra.autonomic.model.Diagnosis;
+import org.apache.cassandra.autonomic.model.SignalId;
 
 /** Analyze. Pure function of knowledge. No side effects, no I/O: state from elsewhere is read in the background. */
 public interface Detector

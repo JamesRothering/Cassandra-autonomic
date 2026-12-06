@@ -705,28 +705,11 @@ public final class BackfillTask
                 List<Mutation> mutations = new ArrayList<>();
                 for (PartitionUpdate update : RowMapper.toPhysical(chunk.update, physical, pass.layout, pass.state.incarnation).values())
                     mutations.add(new Mutation(update));
-                // judged here, with the chunk in hand: the read may have taken long
-                if (pastDeadline(pass, cm, true))
-                    return Outcome.NOTHING;
-                Runnable seam = beforeChunkWriteForTesting;
-                if (seam != null)
-                    seam.run();
-                try
-                {
-                    env.write(mutations);
-                }
-                catch (RuntimeException e)
-                {
-                    if (Thread.currentThread().isInterrupted())
-                        return Outcome.INTERRUPTED;
-                    stats.writeFailures.incrementAndGet();
-                    logger.info("A write of the {} was not acknowledged by every replica and will be repeated: {}", pass, e.toString());
-                    return Outcome.RETRY;
-                }
+                Outcome unwritten = writeChunk(pass, cm, mutations, chunk);
+                if (unwritten != null)
+                    return unwritten;
                 chunks++;
                 bytes += chunk.bytes;
-                stats.chunksWritten.incrementAndGet();
-                stats.bytesWritten.addAndGet(chunk.bytes);
             }
             from = chunk.next;
             started = true;
@@ -739,6 +722,35 @@ public final class BackfillTask
         }
 
         return report(pass, chunks, bytes);
+    }
+
+    /**
+     * Writes the mutations of one chunk of a pass, forward or reverse. Null once every replica acknowledged them;
+     * otherwise the outcome that ends the pass: past its deadline, interrupted, or a write to repeat.
+     */
+    private Outcome writeChunk(Pass pass, ClusterMetadata cm, List<Mutation> mutations, Chunk chunk)
+    {
+        // judged here, with the chunk in hand: the read may have taken long
+        if (pastDeadline(pass, cm, true))
+            return Outcome.NOTHING;
+        Runnable seam = beforeChunkWriteForTesting;
+        if (seam != null)
+            seam.run();
+        try
+        {
+            env.write(mutations);
+        }
+        catch (RuntimeException e)
+        {
+            if (Thread.currentThread().isInterrupted())
+                return Outcome.INTERRUPTED;
+            stats.writeFailures.incrementAndGet();
+            logger.info("A write of the {} was not acknowledged by every replica and will be repeated: {}", pass, e.toString());
+            return Outcome.RETRY;
+        }
+        stats.chunksWritten.incrementAndGet();
+        stats.bytesWritten.addAndGet(chunk.bytes);
+        return null;
     }
 
     /**
@@ -794,27 +806,11 @@ public final class BackfillTask
                 if (chunk.update != null)
                 {
                     List<Mutation> mutations = List.of(new Mutation(RowMapper.toLogical(chunk.update, base)));
-                    if (pastDeadline(pass, cm, true))
-                        return Outcome.NOTHING;
-                    Runnable seam = beforeChunkWriteForTesting;
-                    if (seam != null)
-                        seam.run();
-                    try
-                    {
-                        env.write(mutations);
-                    }
-                    catch (RuntimeException e)
-                    {
-                        if (Thread.currentThread().isInterrupted())
-                            return Outcome.INTERRUPTED;
-                        stats.writeFailures.incrementAndGet();
-                        logger.info("A write of the {} was not acknowledged by every replica and will be repeated: {}", pass, e.toString());
-                        return Outcome.RETRY;
-                    }
+                    Outcome unwritten = writeChunk(pass, cm, mutations, chunk);
+                    if (unwritten != null)
+                        return unwritten;
                     chunks++;
                     bytes += chunk.bytes;
-                    stats.chunksWritten.incrementAndGet();
-                    stats.bytesWritten.addAndGet(chunk.bytes);
                 }
                 from = chunk.next;
                 started = true;

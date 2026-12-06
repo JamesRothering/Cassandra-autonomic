@@ -19,8 +19,8 @@ package org.apache.cassandra.autonomic.execute;
 
 import org.apache.cassandra.autonomic.coord.Claim;
 import org.apache.cassandra.autonomic.coord.Lane;
-import org.apache.cassandra.autonomic.plan.Action;
-import org.apache.cassandra.autonomic.plan.ActionScope;
+import org.apache.cassandra.autonomic.model.Action;
+import org.apache.cassandra.autonomic.model.ActionScope;
 
 /**
  * A cluster-scoped actuator (overview 6.4, amended by FC2, FC4 and FC5). Its action runs under a {@link Claim} on

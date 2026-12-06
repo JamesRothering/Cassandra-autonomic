@@ -21,10 +21,10 @@ import java.lang.management.ManagementFactory;
 import java.lang.management.OperatingSystemMXBean;
 import java.util.Set;
 
-import org.apache.cassandra.autonomic.monitor.ObservationSink;
+import org.apache.cassandra.autonomic.model.ObservationSink;
+import org.apache.cassandra.autonomic.model.SignalId;
+import org.apache.cassandra.autonomic.model.Subject;
 import org.apache.cassandra.autonomic.monitor.Sensor;
-import org.apache.cassandra.autonomic.monitor.SignalId;
-import org.apache.cassandra.autonomic.monitor.Subject;
 
 import static org.apache.cassandra.autonomic.monitor.sensors.SensorSupport.emit;
 

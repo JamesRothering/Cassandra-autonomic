@@ -21,9 +21,9 @@ import java.io.Serializable;
 import java.util.HashMap;
 import java.util.Map;
 
-import org.apache.cassandra.autonomic.analyze.Diagnosis;
-import org.apache.cassandra.autonomic.execute.ActionRecord;
-import org.apache.cassandra.autonomic.execute.ActionState;
+import org.apache.cassandra.autonomic.model.ActionRecord;
+import org.apache.cassandra.autonomic.model.ActionState;
+import org.apache.cassandra.autonomic.model.Diagnosis;
 import org.apache.cassandra.diag.DiagnosticEvent;
 import org.apache.cassandra.diag.DiagnosticEventService;
 

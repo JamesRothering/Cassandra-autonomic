@@ -20,7 +20,7 @@ package org.apache.cassandra.autonomic.layout;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
-import org.apache.cassandra.autonomic.monitor.Subject;
+import org.apache.cassandra.autonomic.model.Subject;
 
 /**
  * Why the policy did not split a hot partition (design 7.2: {@code layout=not_applicable(<reason>)}). The policy

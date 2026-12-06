@@ -31,7 +31,6 @@ import org.apache.cassandra.tcm.Transformation;
 import org.apache.cassandra.tcm.membership.NodeId;
 import org.apache.cassandra.tcm.serialization.AsymmetricMetadataSerializer;
 import org.apache.cassandra.tcm.serialization.Version;
-import org.apache.cassandra.utils.ByteBufferUtil;
 
 /**
  * Hands a key whose migration lost its action to the action that now holds the {@link
@@ -44,14 +43,11 @@ import org.apache.cassandra.utils.ByteBufferUtil;
  * the ledger; or, unchanged, when it is already owned by this action. A key in {@link Phase#STEADY} is owned only until
  * its base partition tombstone is written, and only then can it be adopted.
  */
-public final class AdoptKey extends LayoutTransformation
+public final class AdoptKey extends KeyTransformation
 {
     public static final String NAME = "org.apache.cassandra.autonomic.layout.AdoptKey";
     public static final Serializer serializer = new Serializer();
 
-    private final ClaimStep claim;
-    public final TableId logical;
-    public final ByteBuffer keyBytes;
     public final Phase phase;
     public final UUID previousActionId;
 
@@ -63,28 +59,15 @@ public final class AdoptKey extends LayoutTransformation
 
     private AdoptKey(ClaimStep claim, TableId logical, ByteBuffer keyBytes, Phase phase, UUID previousActionId)
     {
-        this.claim = claim;
-        this.logical = Objects.requireNonNull(logical);
-        this.keyBytes = TableLayout.key(keyBytes);
+        super(claim, logical, keyBytes);
         this.phase = Objects.requireNonNull(phase);
         this.previousActionId = Objects.requireNonNull(previousActionId);
-    }
-
-    public UUID actionId()
-    {
-        return claim.actionId;
     }
 
     @Override
     public String name()
     {
         return NAME;
-    }
-
-    @Override
-    ClaimStep claimStep()
-    {
-        return claim;
     }
 
     @Override
@@ -102,25 +85,15 @@ public final class AdoptKey extends LayoutTransformation
     }
 
     @Override
-    public boolean equals(Object o)
+    Object[] details()
     {
-        if (!(o instanceof AdoptKey))
-            return false;
-        AdoptKey a = (AdoptKey) o;
-        return claim.equals(a.claim) && logical.equals(a.logical) && keyBytes.equals(a.keyBytes) && phase == a.phase
-               && previousActionId.equals(a.previousActionId);
+        return new Object[]{ phase, previousActionId };
     }
 
     @Override
-    public int hashCode()
+    String describe()
     {
-        return Objects.hash(claim, logical, keyBytes, phase, previousActionId);
-    }
-
-    @Override
-    public String toString()
-    {
-        return "AdoptKey{" + claim + ' ' + logical + " key=" + ByteBufferUtil.bytesToHex(keyBytes) + ' ' + phase + " from " + previousActionId + '}';
+        return " " + phase + " from " + previousActionId;
     }
 
     public static final class Serializer implements AsymmetricMetadataSerializer<Transformation, AdoptKey>
@@ -133,10 +106,7 @@ public final class AdoptKey extends LayoutTransformation
         public void serialize(Transformation t, DataOutputPlus out, Version version) throws IOException
         {
             AdoptKey a = (AdoptKey) t;
-            out.writeByte(FORMAT);
-            a.claim.serialize(out);
-            a.logical.serialize(out);
-            writeKey(a.keyBytes, out);
+            a.writeHead(FORMAT, out);
             out.writeByte(a.phase.id);
             writeUuid(a.previousActionId, out);
         }
@@ -145,18 +115,16 @@ public final class AdoptKey extends LayoutTransformation
         public AdoptKey deserialize(DataInputPlus in, Version version) throws IOException
         {
             checkFormat(in.readByte(), NAME);
-            ClaimStep claim = ClaimStep.deserialize(in);
-            TableId logical = TableId.deserialize(in);
-            ByteBuffer key = readKey(in);
+            Head h = Head.read(in);
             Phase phase = readPhase(in);
-            return new AdoptKey(claim, logical, key, phase, readUuid(in));
+            return new AdoptKey(h.claim, h.logical, h.keyBytes, phase, readUuid(in));
         }
 
         @Override
         public long serializedSize(Transformation t, Version version)
         {
             AdoptKey a = (AdoptKey) t;
-            return 1 + ClaimStep.SERIALIZED_SIZE + a.logical.serializedSize() + keySize(a.keyBytes) + 1 + 2 * Long.BYTES;
+            return a.headSize() + 1 + 2 * Long.BYTES;
         }
     }
 }

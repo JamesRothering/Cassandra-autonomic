@@ -19,7 +19,7 @@ package org.apache.cassandra.autonomic.safety;
 
 import java.util.Optional;
 
-import org.apache.cassandra.autonomic.plan.Action;
+import org.apache.cassandra.autonomic.model.Action;
 
 /**
  * T2.8 seam: the parts of the governor's checks that need the cluster ledger. Consulted for cluster-scoped actions

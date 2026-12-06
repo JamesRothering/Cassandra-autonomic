@@ -28,9 +28,9 @@ import org.apache.cassandra.autonomic.execute.actuators.KnobActuator.Direction;
 import org.apache.cassandra.autonomic.knowledge.InMemoryKnowledgeView;
 import org.apache.cassandra.autonomic.knowledge.KnowledgeView;
 import org.apache.cassandra.autonomic.knowledge.ObservationStore;
-import org.apache.cassandra.autonomic.monitor.Subject;
-import org.apache.cassandra.autonomic.plan.Action;
-import org.apache.cassandra.autonomic.plan.ActionScope;
+import org.apache.cassandra.autonomic.model.Action;
+import org.apache.cassandra.autonomic.model.ActionScope;
+import org.apache.cassandra.autonomic.model.Subject;
 import org.apache.cassandra.utils.TimeUUID;
 
 import static org.junit.Assert.assertEquals;

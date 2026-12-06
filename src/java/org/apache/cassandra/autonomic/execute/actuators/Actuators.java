@@ -22,7 +22,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Supplier;
 
-import org.apache.cassandra.autonomic.AutonomicConfig;
+import org.apache.cassandra.autonomic.config.AutonomicConfig;
 import org.apache.cassandra.autonomic.execute.Actuator;
 import org.apache.cassandra.autonomic.knowledge.KnowledgeView;
 
@@ -38,7 +38,7 @@ public final class Actuators
         return build(config, () -> null);
     }
 
-    /** @param knowledge the layer's view, for actuators that verify their own action ({@code scale_out}) */
+    /** @param knowledge the layer's view, for actuators that verify their own action ({@code scale_out}, the partition split and unsplit) */
     public static List<Actuator> build(AutonomicConfig config, Supplier<KnowledgeView> knowledge)
     {
         List<Actuator> out = new ArrayList<>();
@@ -56,8 +56,8 @@ public final class Actuators
         out.add(GarbageCollectActuator.create());
         out.add(RepairPriorityActuator.create());
         out.add(ScaleOutActuator.create(config, knowledge));
-        out.add(PartitionSplitActuator.create(() -> config));
-        out.add(PartitionUnsplitActuator.create(() -> config));
+        out.add(PartitionSplitActuator.create(() -> config, knowledge));
+        out.add(PartitionUnsplitActuator.create(() -> config, knowledge));
         return out;
     }
 

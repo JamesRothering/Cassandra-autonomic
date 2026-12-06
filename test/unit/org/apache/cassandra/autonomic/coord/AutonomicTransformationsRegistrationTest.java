@@ -49,7 +49,7 @@ public class AutonomicTransformationsRegistrationTest
 {
     private static final String[] MUST_NOT_BE_LOADED = { "org.apache.cassandra.config.DatabaseDescriptor",
                                                          "org.apache.cassandra.autonomic.AutonomicService",
-                                                         "org.apache.cassandra.autonomic.AutonomicConfig",
+                                                         "org.apache.cassandra.autonomic.config.AutonomicConfig",
                                                          "org.apache.cassandra.autonomic.coord.ClusterCoordinator",
                                                          "org.apache.cassandra.autonomic.coord.TcmEnvironment",
                                                          "org.apache.cassandra.service.StorageService",

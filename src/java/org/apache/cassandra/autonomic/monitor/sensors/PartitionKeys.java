@@ -19,7 +19,7 @@ package org.apache.cassandra.autonomic.monitor.sensors;
 
 import java.nio.ByteBuffer;
 
-import org.apache.cassandra.autonomic.monitor.Subject;
+import org.apache.cassandra.autonomic.model.Subject;
 import org.apache.cassandra.schema.Schema;
 import org.apache.cassandra.schema.TableMetadata;
 import org.apache.cassandra.utils.ByteBufferUtil;

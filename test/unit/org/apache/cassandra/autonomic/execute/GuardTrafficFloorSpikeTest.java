@@ -38,11 +38,12 @@ import org.junit.Test;
 
 import org.apache.cassandra.autonomic.knowledge.InMemoryKnowledgeView;
 import org.apache.cassandra.autonomic.knowledge.ObservationStore;
-import org.apache.cassandra.autonomic.monitor.Observation;
-import org.apache.cassandra.autonomic.monitor.SignalId;
-import org.apache.cassandra.autonomic.monitor.Subject;
+import org.apache.cassandra.autonomic.model.Observation;
+import org.apache.cassandra.autonomic.model.SignalId;
+import org.apache.cassandra.autonomic.model.Subject;
+import org.apache.cassandra.autonomic.model.Verdict;
+import org.apache.cassandra.autonomic.model.VerifySpec;
 import org.apache.cassandra.autonomic.monitor.sensors.Signals;
-import org.apache.cassandra.autonomic.plan.VerifySpec;
 import org.apache.cassandra.metrics.DecayingEstimatedHistogramReservoir;
 import org.apache.cassandra.utils.EstimatedHistogram;
 import org.apache.cassandra.utils.FreeRunningClock;

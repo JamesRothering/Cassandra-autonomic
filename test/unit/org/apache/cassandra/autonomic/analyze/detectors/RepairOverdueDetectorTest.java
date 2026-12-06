@@ -31,11 +31,11 @@ import java.util.concurrent.TimeUnit;
 import org.junit.Before;
 import org.junit.Test;
 
-import org.apache.cassandra.autonomic.analyze.Diagnosis;
-import org.apache.cassandra.autonomic.analyze.Severity;
 import org.apache.cassandra.autonomic.knowledge.InMemoryKnowledgeView;
 import org.apache.cassandra.autonomic.knowledge.ObservationStore;
-import org.apache.cassandra.autonomic.monitor.Subject;
+import org.apache.cassandra.autonomic.model.Diagnosis;
+import org.apache.cassandra.autonomic.model.Severity;
+import org.apache.cassandra.autonomic.model.Subject;
 import org.apache.cassandra.repair.autorepair.AutoRepairConfig.RepairType;
 
 import static org.junit.Assert.assertEquals;
@@ -186,6 +186,7 @@ public class RepairOverdueDetectorTest
         Diagnosis x = tick(d).get(0);
         assertEquals(Severity.CRITICAL, x.severity);
         assertEquals("never", x.evidence.get("last_repair_finish_ms"));
+        assertTrue(x.summary, x.summary.contains("has never finished") && !x.summary.contains("intervals ago"));
     }
 
     @Test
@@ -254,6 +255,26 @@ public class RepairOverdueDetectorTest
         assertEquals(1, tick(d).size());
         assertTrue(tick(d).isEmpty());
         assertEquals("a failed read still schedules the next", 1, scheduler.pending());
+    }
+
+    @Test
+    public void aHostWithoutARecordIsNotReportedAsNeverRepaired()
+    {
+        RepairOverdueDetector d = detector();
+        finished.put(B, now - 3 * HOUR);
+        tick(d);
+        assertEquals(1, tick(d).size());
+        unreadable = true;
+        // the snapshot ages out (max_signal_age_ms 30 s): the host has no record, though it did repair
+        tick(d);
+        tick(d);
+        tick(d);
+        Subject b = Subject.peer(B.toString());
+        String summary = d.summary(b, 3.0);
+        assertTrue(summary, summary.contains("No FULL repair record is available") && !summary.contains("never"));
+        Map<String, String> evidence = new HashMap<>();
+        d.addEvidence(b, 3.0, evidence, view);
+        assertEquals("unavailable", evidence.get("last_repair_finish_ms"));
     }
 
     @Test

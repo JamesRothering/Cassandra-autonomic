@@ -19,9 +19,9 @@ package org.apache.cassandra.autonomic.execute;
 
 import java.util.Map;
 
-import org.apache.cassandra.autonomic.monitor.Subject;
-import org.apache.cassandra.autonomic.plan.Action;
-import org.apache.cassandra.autonomic.plan.ActionScope;
+import org.apache.cassandra.autonomic.model.Action;
+import org.apache.cassandra.autonomic.model.ActionScope;
+import org.apache.cassandra.autonomic.model.Subject;
 import org.apache.cassandra.utils.TimeUUID;
 
 /** The trivial in-memory knob actuator passes the contract; also the template for concrete actuator tests. */

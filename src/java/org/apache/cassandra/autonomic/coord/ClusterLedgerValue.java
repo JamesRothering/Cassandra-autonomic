@@ -18,11 +18,9 @@
 package org.apache.cassandra.autonomic.coord;
 
 import java.io.IOException;
-import java.util.Objects;
 
 import org.apache.cassandra.io.util.DataInputPlus;
 import org.apache.cassandra.io.util.DataOutputPlus;
-import org.apache.cassandra.tcm.Epoch;
 import org.apache.cassandra.tcm.extensions.ExtensionKey;
 import org.apache.cassandra.tcm.serialization.Version;
 
@@ -36,12 +34,10 @@ import org.apache.cassandra.tcm.serialization.Version;
  * {@code ClusterMetadata.Transformer.build()} sets in place; a transformation must therefore always put a
  * <em>new</em> instance into the transformer and never the one it read from the previous metadata.
  */
-public final class ClusterLedgerValue extends LedgerValueBase<ClusterLedger>
+public final class ClusterLedgerValue extends SetOnceExtensionValue<ClusterLedger>
 {
     public static final String ID = "org.apache.cassandra.autonomic.ledger";
     public static final ExtensionKey<ClusterLedger, ClusterLedgerValue> KEY = new ExtensionKey<>(ID, ClusterLedgerValue.class);
-
-    private volatile ClusterLedger ledger;
 
     /** For deserialization only. */
     public ClusterLedgerValue()
@@ -50,63 +46,24 @@ public final class ClusterLedgerValue extends LedgerValueBase<ClusterLedger>
 
     public ClusterLedgerValue(ClusterLedger ledger)
     {
-        this.ledger = Objects.requireNonNull(ledger);
+        super(ledger);
     }
 
     @Override
-    public void setValue(ClusterLedger value)
+    protected void serializeValue(ClusterLedger value, DataOutputPlus out, Version version) throws IOException
     {
-        if (ledger != null)
-            throw new IllegalStateException("The ledger of a ClusterLedgerValue is immutable; create a new value");
-        ledger = Objects.requireNonNull(value);
+        ClusterLedger.serialize(value, out);
     }
 
     @Override
-    public ClusterLedger getValue()
+    protected ClusterLedger deserializeValue(DataInputPlus in, Version version) throws IOException
     {
-        return ledger;
+        return ClusterLedger.deserialize(in);
     }
 
     @Override
-    public void serialize(DataOutputPlus out, Version version) throws IOException
+    protected long serializedValueSize(ClusterLedger value, Version version)
     {
-        ClusterLedger.serialize(ledger, out);
-        Epoch.serializer.serialize(lastModified(), out, version);
-    }
-
-    @Override
-    public void deserialize(DataInputPlus in, Version version) throws IOException
-    {
-        setValue(ClusterLedger.deserialize(in));
-        withLastModified(Epoch.serializer.deserialize(in, version));
-    }
-
-    @Override
-    public long serializedSize(Version version)
-    {
-        return ClusterLedger.serializedSize(ledger) + Epoch.serializer.serializedSize(lastModified(), version);
-    }
-
-    @Override
-    public boolean equals(Object o)
-    {
-        if (this == o)
-            return true;
-        if (!(o instanceof ClusterLedgerValue))
-            return false;
-        ClusterLedgerValue that = (ClusterLedgerValue) o;
-        return Objects.equals(lastModified(), that.lastModified()) && Objects.equals(ledger, that.ledger);
-    }
-
-    @Override
-    public int hashCode()
-    {
-        return Objects.hash(lastModified(), ledger);
-    }
-
-    @Override
-    public String toString()
-    {
-        return "ClusterLedgerValue{" + ledger + " lastModified=" + lastModified() + '}';
+        return ClusterLedger.serializedSize(value);
     }
 }

@@ -25,9 +25,9 @@ import java.util.Optional;
 import java.util.TreeMap;
 import java.util.UUID;
 
-import org.apache.cassandra.autonomic.analyze.Diagnosis;
-import org.apache.cassandra.autonomic.execute.ActionRecord;
-import org.apache.cassandra.autonomic.execute.ActionState;
+import org.apache.cassandra.autonomic.model.ActionRecord;
+import org.apache.cassandra.autonomic.model.ActionState;
+import org.apache.cassandra.autonomic.model.Diagnosis;
 
 /**
  * Test-only {@link KnowledgeStore} held in memory, with switches to make writes or the {@code local_state} scan fail.

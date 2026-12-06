@@ -21,7 +21,7 @@ import java.util.Map;
 import java.util.Optional;
 
 import org.apache.cassandra.autonomic.knowledge.KnowledgeView;
-import org.apache.cassandra.autonomic.plan.Action;
+import org.apache.cassandra.autonomic.model.Action;
 import org.apache.cassandra.service.StorageService;
 import org.apache.cassandra.transport.ClientResourceLimits;
 

@@ -34,11 +34,11 @@ import java.util.function.LongSupplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import org.apache.cassandra.autonomic.analyze.Severity;
 import org.apache.cassandra.autonomic.analyze.ThresholdDetector;
 import org.apache.cassandra.autonomic.knowledge.KnowledgeView;
-import org.apache.cassandra.autonomic.monitor.SignalId;
-import org.apache.cassandra.autonomic.monitor.Subject;
+import org.apache.cassandra.autonomic.model.Severity;
+import org.apache.cassandra.autonomic.model.SignalId;
+import org.apache.cassandra.autonomic.model.Subject;
 import org.apache.cassandra.concurrent.ScheduledExecutors;
 import org.apache.cassandra.repair.autorepair.AutoRepairConfig.RepairType;
 import org.apache.cassandra.repair.autorepair.AutoRepairUtils;
@@ -346,8 +346,15 @@ public class RepairOverdueDetector extends ThresholdDetector
     @Override
     protected String summary(Subject subject, double value)
     {
-        return String.format(Locale.ROOT, "Host %s last finished a %s repair %.1f repair intervals ago%s", subject.detail, type, value,
-                             current.enabled ? "" : "; auto-repair is disabled");
+        Long finished = current.lastFinish.get(UUID.fromString(subject.detail));
+        String disabled = current.enabled ? "" : "; auto-repair is disabled";
+        // no record at all (stale history snapshot, or the host left the ring) is not the same as a host that never repaired
+        if (finished == null)
+            return String.format(Locale.ROOT, "No %s repair record is available for host %s%s", type, subject.detail, disabled);
+        // a host with no finished repair has a finish time of 0, which would read as decades of intervals
+        if (finished == 0)
+            return String.format(Locale.ROOT, "Host %s has never finished a %s repair%s", subject.detail, type, disabled);
+        return String.format(Locale.ROOT, "Host %s last finished a %s repair %.1f repair intervals ago%s", subject.detail, type, value, disabled);
     }
 
     @Override
@@ -358,6 +365,6 @@ public class RepairOverdueDetector extends ThresholdDetector
         evidence.put(EVIDENCE_ENABLED, Boolean.toString(current.enabled));
         evidence.put("repair_interval_ms", Long.toString(current.intervalMillis));
         Long finished = current.lastFinish.get(UUID.fromString(subject.detail));
-        evidence.put("last_repair_finish_ms", finished == null || finished == 0 ? "never" : Long.toString(finished));
+        evidence.put("last_repair_finish_ms", finished == null ? "unavailable" : finished == 0 ? "never" : Long.toString(finished));
     }
 }

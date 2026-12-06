@@ -25,11 +25,11 @@ import java.util.function.LongFunction;
 import java.util.function.LongSupplier;
 import java.util.function.Supplier;
 
-import org.apache.cassandra.autonomic.analyze.Diagnosis;
 import org.apache.cassandra.autonomic.coord.ClusterLedger;
-import org.apache.cassandra.autonomic.execute.ActionRecord;
-import org.apache.cassandra.autonomic.monitor.SignalId;
-import org.apache.cassandra.autonomic.monitor.Subject;
+import org.apache.cassandra.autonomic.model.ActionRecord;
+import org.apache.cassandra.autonomic.model.Diagnosis;
+import org.apache.cassandra.autonomic.model.SignalId;
+import org.apache.cassandra.autonomic.model.Subject;
 
 /** {@link KnowledgeView} over an {@link ObservationStore}; active diagnoses are held in memory. */
 public class InMemoryKnowledgeView implements KnowledgeView

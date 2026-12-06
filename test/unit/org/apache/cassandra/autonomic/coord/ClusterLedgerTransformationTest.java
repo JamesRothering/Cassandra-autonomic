@@ -570,8 +570,8 @@ public class ClusterLedgerTransformationTest
     @Test
     public void replayedCodeDoesNotReadClocksOrConfiguration() throws IOException
     {
-        String[] sources = { "Lane", "Claim", "Recent", "ClusterLedger", "ClusterLedgerValue", "LedgerValueBase", "LedgerTransformation",
-                             "SetClusterActionsEnabled", "ClaimAction", "AdvanceAction", "ReleaseAction", "AutonomicTransformations" };
+        String[] sources = { "Lane", "Claim", "Recent", "ClusterLedger", "ClusterLedgerValue", "SetOnceExtensionValue", "LedgerTransformation",
+                             "SetClusterActionsEnabled", "ClaimAction", "AdvanceAction", "ReleaseAction" };
         String[] forbidden = { "Clock", "currentTimeMillis", "nanoTime", "DatabaseDescriptor", "AutonomicService", "AutonomicConfig",
                                "FBUtilities", "Random", "randomUUID", "TimeUUID", "System.", "ClusterMetadata.current", "ClusterMetadataService",
                                "StorageService", "Instant", "new Date" };

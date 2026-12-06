@@ -19,10 +19,10 @@ package org.apache.cassandra.autonomic.plan.policies;
 
 import java.util.Map;
 
-import org.apache.cassandra.autonomic.plan.VerifySpec;
+import org.apache.cassandra.autonomic.model.VerifySpec;
 import org.apache.cassandra.config.DurationSpec;
 
-/** Baseline and observation windows of a policy's {@link org.apache.cassandra.autonomic.plan.VerifySpec}. */
+/** Baseline and observation windows of a policy's {@link org.apache.cassandra.autonomic.model.VerifySpec}. */
 public final class Windows
 {
     public static final String BASELINE_KEY = "baseline_window";

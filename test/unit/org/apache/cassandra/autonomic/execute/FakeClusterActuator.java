@@ -30,7 +30,8 @@ import com.google.common.collect.ImmutableMap;
 import org.apache.cassandra.autonomic.coord.Claim;
 import org.apache.cassandra.autonomic.coord.Lane;
 import org.apache.cassandra.autonomic.knowledge.KnowledgeView;
-import org.apache.cassandra.autonomic.plan.Action;
+import org.apache.cassandra.autonomic.model.Action;
+import org.apache.cassandra.autonomic.model.Verdict;
 
 /**
  * Test-only cluster actuator. By default its action goes CLAIMED, P1, P2 and commits with verdict IMPROVED;

@@ -19,6 +19,9 @@ package org.apache.cassandra.autonomic.monitor;
 
 import java.util.Set;
 
+import org.apache.cassandra.autonomic.model.ObservationSink;
+import org.apache.cassandra.autonomic.model.SignalId;
+
 /**
  * Monitor. Pull-based; called on the monitor thread. Must not block on I/O or locks held by request paths.
  */

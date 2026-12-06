@@ -21,7 +21,7 @@ import java.util.Collection;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
-import org.apache.cassandra.autonomic.AutonomicConfig;
+import org.apache.cassandra.autonomic.config.AutonomicConfig;
 
 /**
  * Actuators by name, with the per-actuator gate: the {@code enabled} option of {@code autonomic.actuators.<name>},

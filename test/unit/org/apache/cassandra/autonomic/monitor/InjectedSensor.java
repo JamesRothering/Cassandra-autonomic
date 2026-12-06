@@ -22,6 +22,11 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
 
+import org.apache.cassandra.autonomic.model.Observation;
+import org.apache.cassandra.autonomic.model.ObservationSink;
+import org.apache.cassandra.autonomic.model.SignalId;
+import org.apache.cassandra.autonomic.model.Subject;
+
 /**
  * Test-only sensor that lets a test push observations for any signal. Pushed values are delivered to the store on the
  * next {@link #collect}. A push without a timestamp is stamped with the collect time.

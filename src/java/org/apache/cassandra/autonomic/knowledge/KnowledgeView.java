@@ -20,11 +20,11 @@ package org.apache.cassandra.autonomic.knowledge;
 import java.util.Collection;
 import java.util.OptionalDouble;
 
-import org.apache.cassandra.autonomic.analyze.Diagnosis;
 import org.apache.cassandra.autonomic.coord.ClusterLedger;
-import org.apache.cassandra.autonomic.execute.ActionRecord;
-import org.apache.cassandra.autonomic.monitor.SignalId;
-import org.apache.cassandra.autonomic.monitor.Subject;
+import org.apache.cassandra.autonomic.model.ActionRecord;
+import org.apache.cassandra.autonomic.model.Diagnosis;
+import org.apache.cassandra.autonomic.model.SignalId;
+import org.apache.cassandra.autonomic.model.Subject;
 
 /** Read-only view of knowledge, safe to call from any autonomic thread. */
 public interface KnowledgeView

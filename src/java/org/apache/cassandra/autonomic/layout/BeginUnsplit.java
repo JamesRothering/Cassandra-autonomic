@@ -31,7 +31,6 @@ import org.apache.cassandra.tcm.Transformation;
 import org.apache.cassandra.tcm.membership.NodeId;
 import org.apache.cassandra.tcm.serialization.AsymmetricMetadataSerializer;
 import org.apache.cassandra.tcm.serialization.Version;
-import org.apache.cassandra.utils.ByteBufferUtil;
 
 /**
  * Starts the reverse migration of a split key (design 11.4, ADR-036): the key moves to
@@ -47,14 +46,11 @@ import org.apache.cassandra.utils.ByteBufferUtil;
  * (owner answer 6): the unsplit action wrote the base partition tombstone itself at that time, and the key begins a
  * slow reverse with base state {@code TOMBSTONED(Tt)}.
  */
-public final class BeginUnsplit extends LayoutTransformation
+public final class BeginUnsplit extends KeyTransformation
 {
     public static final String NAME = "org.apache.cassandra.autonomic.layout.BeginUnsplit";
     public static final Serializer serializer = new Serializer();
 
-    private final ClaimStep claim;
-    public final TableId logical;
-    public final ByteBuffer keyBytes;
     public final KeyState.ReverseMode mode;
     /** The forward action that owns a {@code NEW_ONLY} or {@code CLEANUP} key; null for a {@code STEADY} key. */
     public final UUID previousActionId;
@@ -75,31 +71,18 @@ public final class BeginUnsplit extends LayoutTransformation
 
     private BeginUnsplit(ClaimStep claim, TableId logical, ByteBuffer keyBytes, KeyState.ReverseMode mode, UUID previousActionId, long baseTombstoneMicros)
     {
+        super(claim, logical, keyBytes);
         if (baseTombstoneMicros < 0)
             throw new IllegalArgumentException("base tombstone time " + baseTombstoneMicros + " is negative");
-        this.claim = claim;
-        this.logical = Objects.requireNonNull(logical);
-        this.keyBytes = TableLayout.key(keyBytes);
         this.mode = Objects.requireNonNull(mode);
         this.previousActionId = previousActionId;
         this.baseTombstoneMicros = baseTombstoneMicros;
-    }
-
-    public UUID actionId()
-    {
-        return claim.actionId;
     }
 
     @Override
     public String name()
     {
         return NAME;
-    }
-
-    @Override
-    ClaimStep claimStep()
-    {
-        return claim;
     }
 
     @Override
@@ -118,27 +101,17 @@ public final class BeginUnsplit extends LayoutTransformation
     }
 
     @Override
-    public boolean equals(Object o)
+    Object[] details()
     {
-        if (!(o instanceof BeginUnsplit))
-            return false;
-        BeginUnsplit b = (BeginUnsplit) o;
-        return claim.equals(b.claim) && logical.equals(b.logical) && keyBytes.equals(b.keyBytes) && mode == b.mode
-               && Objects.equals(previousActionId, b.previousActionId) && baseTombstoneMicros == b.baseTombstoneMicros;
+        return new Object[]{ mode, previousActionId, baseTombstoneMicros };
     }
 
     @Override
-    public int hashCode()
+    String describe()
     {
-        return Objects.hash(claim, logical, keyBytes, mode, previousActionId, baseTombstoneMicros);
-    }
-
-    @Override
-    public String toString()
-    {
-        return "BeginUnsplit{" + claim + ' ' + logical + " key=" + ByteBufferUtil.bytesToHex(keyBytes) + ' ' + mode
+        return " " + mode
                + (previousActionId == null ? "" : " from " + previousActionId)
-               + (baseTombstoneMicros == 0 ? "" : " base tombstone " + baseTombstoneMicros) + '}';
+               + (baseTombstoneMicros == 0 ? "" : " base tombstone " + baseTombstoneMicros);
     }
 
     private static final int FLAG_PREVIOUS = 1;
@@ -154,10 +127,7 @@ public final class BeginUnsplit extends LayoutTransformation
         public void serialize(Transformation t, DataOutputPlus out, Version version) throws IOException
         {
             BeginUnsplit b = (BeginUnsplit) t;
-            out.writeByte(FORMAT);
-            b.claim.serialize(out);
-            b.logical.serialize(out);
-            writeKey(b.keyBytes, out);
+            b.writeHead(FORMAT, out);
             out.writeByte(b.mode.id);
             // bit 0: a previous action follows (the boolean of the first form); bit 1: a base tombstone time follows
             out.writeByte((b.previousActionId != null ? FLAG_PREVIOUS : 0) | (b.baseTombstoneMicros != 0 ? FLAG_TOMBSTONE : 0));
@@ -171,9 +141,7 @@ public final class BeginUnsplit extends LayoutTransformation
         public BeginUnsplit deserialize(DataInputPlus in, Version version) throws IOException
         {
             checkFormat(in.readByte(), NAME);
-            ClaimStep claim = ClaimStep.deserialize(in);
-            TableId logical = TableId.deserialize(in);
-            ByteBuffer key = readKey(in);
+            Head h = Head.read(in);
             int id = in.readByte();
             KeyState.ReverseMode mode = KeyState.ReverseMode.fromId(id);
             if (mode == null)
@@ -183,14 +151,14 @@ public final class BeginUnsplit extends LayoutTransformation
                 throw new IOException("Unknown flags " + flags + " in autonomic transformation " + NAME);
             UUID previous = (flags & FLAG_PREVIOUS) != 0 ? readUuid(in) : null;
             long tombstone = (flags & FLAG_TOMBSTONE) != 0 ? in.readLong() : 0;
-            return new BeginUnsplit(claim, logical, key, mode, previous, tombstone);
+            return new BeginUnsplit(h.claim, h.logical, h.keyBytes, mode, previous, tombstone);
         }
 
         @Override
         public long serializedSize(Transformation t, Version version)
         {
             BeginUnsplit b = (BeginUnsplit) t;
-            return 1 + ClaimStep.SERIALIZED_SIZE + b.logical.serializedSize() + keySize(b.keyBytes) + 1 + 1 + (b.previousActionId == null ? 0 : 2 * Long.BYTES)
+            return b.headSize() + 1 + 1 + (b.previousActionId == null ? 0 : 2 * Long.BYTES)
                    + (b.baseTombstoneMicros == 0 ? 0 : Long.BYTES);
         }
     }

@@ -30,13 +30,8 @@ import java.util.function.Consumer;
 import java.util.function.LongSupplier;
 import java.util.function.Supplier;
 
-import org.apache.cassandra.autonomic.AutonomicConfig;
 import org.apache.cassandra.autonomic.analyze.Detector;
-import org.apache.cassandra.autonomic.analyze.Diagnosis;
-import org.apache.cassandra.autonomic.analyze.Severity;
-import org.apache.cassandra.autonomic.execute.ActionRecord;
-import org.apache.cassandra.autonomic.execute.ActionState;
-import org.apache.cassandra.autonomic.execute.Verdict;
+import org.apache.cassandra.autonomic.config.AutonomicConfig;
 import org.apache.cassandra.autonomic.execute.actuators.PartitionSplitActuator;
 import org.apache.cassandra.autonomic.execute.actuators.PartitionUnsplitActuator;
 import org.apache.cassandra.autonomic.knowledge.KnowledgeView;
@@ -45,8 +40,13 @@ import org.apache.cassandra.autonomic.layout.LayoutEvents;
 import org.apache.cassandra.autonomic.layout.LayoutRegistry;
 import org.apache.cassandra.autonomic.layout.Phase;
 import org.apache.cassandra.autonomic.layout.TableLayout;
-import org.apache.cassandra.autonomic.monitor.SignalId;
-import org.apache.cassandra.autonomic.monitor.Subject;
+import org.apache.cassandra.autonomic.model.ActionRecord;
+import org.apache.cassandra.autonomic.model.ActionState;
+import org.apache.cassandra.autonomic.model.Diagnosis;
+import org.apache.cassandra.autonomic.model.Severity;
+import org.apache.cassandra.autonomic.model.SignalId;
+import org.apache.cassandra.autonomic.model.Subject;
+import org.apache.cassandra.autonomic.model.Verdict;
 import org.apache.cassandra.tcm.ClusterMetadata;
 import org.apache.cassandra.utils.ByteBufferUtil;
 
@@ -77,19 +77,51 @@ public final class SplitOutcomeDetectors
         return UUID.nameUUIDFromBytes((type + ':' + actionId).getBytes(StandardCharsets.UTF_8));
     }
 
-    /** The equivalence verification of a migration failed beyond its retries and the migration was aborted. */
-    public static final class VerifyFailed implements Detector
+    /** The id of a diagnosis of a key of a layout: its incarnation and, with {@code withAction}, the action that holds it. */
+    private static UUID keyId(String type, PartitionSplitActuator.Orphan o, boolean withAction)
     {
-        @Override
-        public String name()
+        String key = o.layout.layoutId + ":" + o.keyHex() + ':' + o.state.incarnation + (withAction ? ":" + o.state.actionId : "");
+        return id(type, UUID.nameUUIDFromBytes(key.getBytes(StandardCharsets.UTF_8)));
+    }
+
+    /** The evidence every diagnosis of this class starts with: the key and its table. */
+    private static Map<String, String> evidence(String keyHex, String keyspace, String table)
+    {
+        Map<String, String> evidence = new LinkedHashMap<>();
+        evidence.put("key_hex", keyHex);
+        evidence.put("table", keyspace + '.' + table);
+        return evidence;
+    }
+
+    /** The detectors of this class need no signal: they read layout events, the action history or the metadata. */
+    abstract static class OutcomeDetector implements Detector
+    {
+        private final String name;
+
+        OutcomeDetector(String name)
         {
-            return VERIFY_FAILED;
+            this.name = name;
         }
 
         @Override
-        public Set<SignalId> requires()
+        public final String name()
+        {
+            return name;
+        }
+
+        @Override
+        public final Set<SignalId> requires()
         {
             return Collections.emptySet();
+        }
+    }
+
+    /** The equivalence verification of a migration failed beyond its retries and the migration was aborted. */
+    public static final class VerifyFailed extends OutcomeDetector
+    {
+        public VerifyFailed()
+        {
+            super(VERIFY_FAILED);
         }
 
         @Override
@@ -101,9 +133,7 @@ public final class SplitOutcomeDetectors
             {
                 if (now - f.atMillis > OPEN_MILLIS)
                     continue;
-                Map<String, String> evidence = new LinkedHashMap<>();
-                evidence.put("key_hex", f.keyHex);
-                evidence.put("table", f.keyspace + '.' + f.table);
+                Map<String, String> evidence = evidence(f.keyHex, f.keyspace, f.table);
                 evidence.put("action", f.actionId.toString());
                 evidence.put("verification", f.detail);
                 out.add(new Diagnosis(id(VERIFY_FAILED, f.actionId), VERIFY_FAILED, Subject.partition(f.keyspace, f.table, f.keyHex), Severity.WARN, 1.0,
@@ -115,18 +145,11 @@ public final class SplitOutcomeDetectors
     }
 
     /** {@value #UNSPLIT_RESIDUE}: each base replica's purge reason and what the operator can do (owner answer 3). */
-    public static final class UnsplitResidue implements Detector
+    public static final class UnsplitResidue extends OutcomeDetector
     {
-        @Override
-        public String name()
+        public UnsplitResidue()
         {
-            return UNSPLIT_RESIDUE;
-        }
-
-        @Override
-        public Set<SignalId> requires()
-        {
-            return Collections.emptySet();
+            super(UNSPLIT_RESIDUE);
         }
 
         @Override
@@ -138,9 +161,7 @@ public final class SplitOutcomeDetectors
             {
                 if (now - r.atMillis > OPEN_MILLIS)
                     continue;
-                Map<String, String> evidence = new LinkedHashMap<>();
-                evidence.put("key_hex", r.keyHex);
-                evidence.put("table", r.keyspace + '.' + r.table);
+                Map<String, String> evidence = evidence(r.keyHex, r.keyspace, r.table);
                 evidence.put("action", r.actionId.toString());
                 r.nodes.forEach((node, reason) -> evidence.put("node." + node, reason));
                 if (r.largestResidueTimestamp != Long.MIN_VALUE)
@@ -156,18 +177,11 @@ public final class SplitOutcomeDetectors
     }
 
     /** Stage B of a split ended NEUTRAL or REGRESSED: the key stays split. */
-    public static final class SplitNotEffective implements Detector
+    public static final class SplitNotEffective extends OutcomeDetector
     {
-        @Override
-        public String name()
+        public SplitNotEffective()
         {
-            return SPLIT_NOT_EFFECTIVE;
-        }
-
-        @Override
-        public Set<SignalId> requires()
-        {
-            return Collections.emptySet();
+            super(SPLIT_NOT_EFFECTIVE);
         }
 
         @Override
@@ -181,9 +195,7 @@ public final class SplitOutcomeDetectors
                     || (r.verdict != Verdict.NEUTRAL && r.verdict != Verdict.REGRESSED))
                     continue;
                 Subject target = r.action.target;
-                Map<String, String> evidence = new LinkedHashMap<>();
-                evidence.put("key_hex", String.valueOf(target.detail));
-                evidence.put("table", target.keyspace + '.' + target.table);
+                Map<String, String> evidence = evidence(String.valueOf(target.detail), target.keyspace, target.table);
                 evidence.put("action", r.action.id.toString());
                 evidence.put("verdict", r.verdict.name());
                 out.add(new Diagnosis(id(SPLIT_NOT_EFFECTIVE, r.action.id), SPLIT_NOT_EFFECTIVE, target, Severity.WARN, 1.0,
@@ -201,7 +213,7 @@ public final class SplitOutcomeDetectors
      * where only the base partition tombstone is missing. The policy {@code partition_split} proposes its adoption on
      * the preferred proposer. Reads the metadata this node has, so every node raises it.
      */
-    public static final class Orphaned implements Detector
+    public static final class Orphaned extends OutcomeDetector
     {
         private final Supplier<ClusterMetadata> metadata;
         private final LongSupplier writeTimeoutMillis;
@@ -210,20 +222,9 @@ public final class SplitOutcomeDetectors
 
         public Orphaned(Supplier<ClusterMetadata> metadata, LongSupplier writeTimeoutMillis)
         {
+            super(ORPHANED);
             this.metadata = metadata;
             this.writeTimeoutMillis = writeTimeoutMillis;
-        }
-
-        @Override
-        public String name()
-        {
-            return ORPHANED;
-        }
-
-        @Override
-        public Set<SignalId> requires()
-        {
-            return Collections.emptySet();
         }
 
         @Override
@@ -237,14 +238,11 @@ public final class SplitOutcomeDetectors
             Map<UUID, Long> seen = new HashMap<>();
             for (PartitionSplitActuator.Orphan o : PartitionSplitActuator.orphans(cm, now, writeTimeoutMillis.getAsLong()))
             {
-                UUID id = id(ORPHANED, UUID.nameUUIDFromBytes((o.layout.layoutId + ":" + o.keyHex() + ':' + o.state.incarnation + ':' + o.state.actionId)
-                                                              .getBytes(StandardCharsets.UTF_8)));
+                UUID id = keyId(ORPHANED, o, true);
                 long first = firstSeen.getOrDefault(id, now);
                 seen.put(id, first);
                 boolean steady = o.state.phase == Phase.STEADY;
-                Map<String, String> evidence = new LinkedHashMap<>();
-                evidence.put("key_hex", o.keyHex());
-                evidence.put("table", o.layout.keyspace + '.' + o.layout.logicalName);
+                Map<String, String> evidence = evidence(o.keyHex(), o.layout.keyspace, o.layout.logicalName);
                 evidence.put("phase", o.state.phase.name());
                 evidence.put("previous_action", String.valueOf(o.state.actionId));
                 evidence.put("past_tombstone_deadline", Boolean.toString(o.pastLimit));
@@ -267,27 +265,16 @@ public final class SplitOutcomeDetectors
      * {@code partition_split} proposes the {@code reclaim} on the preferred proposer. Never raised for a key that is
      * owned or in a reverse phase: only a released {@code STEADY} key in base state {@code RESIDUE} qualifies.
      */
-    public static final class ReclaimDue implements Detector
+    public static final class ReclaimDue extends OutcomeDetector
     {
         private final Supplier<ClusterMetadata> metadata;
         private final Supplier<AutonomicConfig.LayoutConfig> config;
 
         public ReclaimDue(Supplier<ClusterMetadata> metadata, Supplier<AutonomicConfig.LayoutConfig> config)
         {
+            super(RECLAIM_DUE);
             this.metadata = metadata;
             this.config = config;
-        }
-
-        @Override
-        public String name()
-        {
-            return RECLAIM_DUE;
-        }
-
-        @Override
-        public Set<SignalId> requires()
-        {
-            return Collections.emptySet();
         }
 
         @Override
@@ -300,11 +287,8 @@ public final class SplitOutcomeDetectors
             List<Diagnosis> out = new ArrayList<>();
             for (PartitionSplitActuator.Orphan o : PartitionSplitActuator.reclaimsDue(cm, now, config.get()))
             {
-                UUID id = id(RECLAIM_DUE, UUID.nameUUIDFromBytes((o.layout.layoutId + ":" + o.keyHex() + ':' + o.state.incarnation)
-                                                                 .getBytes(StandardCharsets.UTF_8)));
-                Map<String, String> evidence = new LinkedHashMap<>();
-                evidence.put("key_hex", o.keyHex());
-                evidence.put("table", o.layout.keyspace + '.' + o.layout.logicalName);
+                UUID id = keyId(RECLAIM_DUE, o, false);
+                Map<String, String> evidence = evidence(o.keyHex(), o.layout.keyspace, o.layout.logicalName);
                 evidence.put("frozen_since", Long.toString(o.state.frozenSinceMillis));
                 out.add(new Diagnosis(id, RECLAIM_DUE, Subject.partition(o.layout.keyspace, o.layout.logicalName, o.keyHex()), Severity.INFO, 1.0, now, now,
                                       "The base partition of 0x" + o.keyHex() + " of " + o.layout.keyspace + '.' + o.layout.logicalName
@@ -321,7 +305,7 @@ public final class SplitOutcomeDetectors
      * longer a released {@code STEADY} key that is waiting for it (the unsplit began, or the key is gone). Requests are
      * kept by the node the operator asked, in its local state.
      */
-    public static final class UnsplitPending implements Detector
+    public static final class UnsplitPending extends OutcomeDetector
     {
         private final Supplier<ClusterMetadata> metadata;
         private final Supplier<Map<String, String>> requests;
@@ -334,21 +318,10 @@ public final class SplitOutcomeDetectors
          */
         public UnsplitPending(Supplier<ClusterMetadata> metadata, Supplier<Map<String, String>> requests, Consumer<String> drop)
         {
+            super(UNSPLIT_PENDING);
             this.metadata = metadata;
             this.requests = requests;
             this.drop = drop;
-        }
-
-        @Override
-        public String name()
-        {
-            return UNSPLIT_PENDING;
-        }
-
-        @Override
-        public Set<SignalId> requires()
-        {
-            return Collections.emptySet();
         }
 
         @Override
@@ -387,9 +360,7 @@ public final class SplitOutcomeDetectors
                     drop.accept(e.getKey());
                     continue;
                 }
-                Map<String, String> evidence = new LinkedHashMap<>();
-                evidence.put("key_hex", keyHex);
-                evidence.put("table", keyspace + '.' + table);
+                Map<String, String> evidence = evidence(keyHex, keyspace, table);
                 evidence.put("due_millis", Long.toString(due));
                 out.add(new Diagnosis(UUID.nameUUIDFromBytes((UNSPLIT_PENDING + ':' + e.getKey()).getBytes(StandardCharsets.UTF_8)), UNSPLIT_PENDING,
                                       Subject.partition(keyspace, table, keyHex), Severity.INFO, 1.0, now, now,
@@ -421,25 +392,14 @@ public final class SplitOutcomeDetectors
      * it is orphaned; CRITICAL past the reverse commit point, where the migration must be finished, WARN before it,
      * where a resume aborts it. {@code PartitionUnsplitPolicy} proposes {@code mode resume} on the preferred proposer.
      */
-    public static final class UnsplitOrphaned implements Detector
+    public static final class UnsplitOrphaned extends OutcomeDetector
     {
         private final Supplier<ClusterMetadata> metadata;
 
         public UnsplitOrphaned(Supplier<ClusterMetadata> metadata)
         {
+            super(UNSPLIT_ORPHANED);
             this.metadata = metadata;
-        }
-
-        @Override
-        public String name()
-        {
-            return UNSPLIT_ORPHANED;
-        }
-
-        @Override
-        public Set<SignalId> requires()
-        {
-            return Collections.emptySet();
         }
 
         @Override
@@ -452,11 +412,8 @@ public final class SplitOutcomeDetectors
             List<Diagnosis> out = new ArrayList<>();
             for (PartitionSplitActuator.Orphan o : PartitionUnsplitActuator.orphans(cm))
             {
-                UUID id = id(UNSPLIT_ORPHANED, UUID.nameUUIDFromBytes((o.layout.layoutId + ":" + o.keyHex() + ':' + o.state.incarnation + ':' + o.state.actionId)
-                                                                      .getBytes(StandardCharsets.UTF_8)));
-                Map<String, String> evidence = new LinkedHashMap<>();
-                evidence.put("key_hex", o.keyHex());
-                evidence.put("table", o.layout.keyspace + '.' + o.layout.logicalName);
+                UUID id = keyId(UNSPLIT_ORPHANED, o, true);
+                Map<String, String> evidence = evidence(o.keyHex(), o.layout.keyspace, o.layout.logicalName);
                 evidence.put("phase", o.state.phase.name());
                 evidence.put("previous_action", String.valueOf(o.state.actionId));
                 boolean past = o.state.phase.pastCommit();

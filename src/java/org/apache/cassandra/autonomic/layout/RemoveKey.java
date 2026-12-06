@@ -20,7 +20,6 @@ package org.apache.cassandra.autonomic.layout;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.util.Collections;
-import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 
@@ -33,21 +32,17 @@ import org.apache.cassandra.tcm.Transformation;
 import org.apache.cassandra.tcm.membership.NodeId;
 import org.apache.cassandra.tcm.serialization.AsymmetricMetadataSerializer;
 import org.apache.cassandra.tcm.serialization.Version;
-import org.apache.cassandra.utils.ByteBufferUtil;
 
 /**
  * Removes a key in {@link Phase#ABORTING}, and its layout with the last key (design 2.4), and advances the claim in the
  * same commit. A key in {@link Phase#REVERSE_CLEANUP} is removed too (design 11.4), but only once every natural replica
  * of every bucket partition of its incarnation has reported the reconcile generation.
  */
-public final class RemoveKey extends LayoutTransformation
+public final class RemoveKey extends KeyTransformation
 {
     public static final String NAME = "org.apache.cassandra.autonomic.layout.RemoveKey";
     public static final Serializer serializer = new Serializer();
 
-    private final ClaimStep claim;
-    public final TableId logical;
-    public final ByteBuffer keyBytes;
 
     public RemoveKey(UUID actionId, NodeId owner, int expectedStep, TableId logical, ByteBuffer keyBytes, long nowMillis, long leaseMillis)
     {
@@ -56,26 +51,13 @@ public final class RemoveKey extends LayoutTransformation
 
     private RemoveKey(ClaimStep claim, TableId logical, ByteBuffer keyBytes)
     {
-        this.claim = claim;
-        this.logical = Objects.requireNonNull(logical);
-        this.keyBytes = TableLayout.key(keyBytes);
-    }
-
-    public UUID actionId()
-    {
-        return claim.actionId;
+        super(claim, logical, keyBytes);
     }
 
     @Override
     public String name()
     {
         return NAME;
-    }
-
-    @Override
-    ClaimStep claimStep()
-    {
-        return claim;
     }
 
     @Override
@@ -101,24 +83,9 @@ public final class RemoveKey extends LayoutTransformation
     }
 
     @Override
-    public boolean equals(Object o)
+    Object[] details()
     {
-        if (!(o instanceof RemoveKey))
-            return false;
-        RemoveKey r = (RemoveKey) o;
-        return claim.equals(r.claim) && logical.equals(r.logical) && keyBytes.equals(r.keyBytes);
-    }
-
-    @Override
-    public int hashCode()
-    {
-        return Objects.hash(claim, logical, keyBytes);
-    }
-
-    @Override
-    public String toString()
-    {
-        return "RemoveKey{" + claim + ' ' + logical + " key=" + ByteBufferUtil.bytesToHex(keyBytes) + '}';
+        return new Object[0];
     }
 
     public static final class Serializer implements AsymmetricMetadataSerializer<Transformation, RemoveKey>
@@ -131,26 +98,22 @@ public final class RemoveKey extends LayoutTransformation
         public void serialize(Transformation t, DataOutputPlus out, Version version) throws IOException
         {
             RemoveKey r = (RemoveKey) t;
-            out.writeByte(FORMAT);
-            r.claim.serialize(out);
-            r.logical.serialize(out);
-            writeKey(r.keyBytes, out);
+            r.writeHead(FORMAT, out);
         }
 
         @Override
         public RemoveKey deserialize(DataInputPlus in, Version version) throws IOException
         {
             checkFormat(in.readByte(), NAME);
-            ClaimStep claim = ClaimStep.deserialize(in);
-            TableId logical = TableId.deserialize(in);
-            return new RemoveKey(claim, logical, readKey(in));
+            Head h = Head.read(in);
+            return new RemoveKey(h.claim, h.logical, h.keyBytes);
         }
 
         @Override
         public long serializedSize(Transformation t, Version version)
         {
             RemoveKey r = (RemoveKey) t;
-            return 1 + ClaimStep.SERIALIZED_SIZE + r.logical.serializedSize() + keySize(r.keyBytes);
+            return r.headSize();
         }
     }
 }
