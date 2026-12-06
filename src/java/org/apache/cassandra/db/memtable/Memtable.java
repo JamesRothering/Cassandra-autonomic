@@ -150,6 +150,25 @@ public interface Memtable extends Comparable<Memtable>, UnfilteredSource, CellSo
         {
             return false;
         }
+
+        /**
+         * Rejects a table this factory's memtables cannot hold, by throwing a
+         * {@link org.apache.cassandra.exceptions.ConfigurationException}. Called by {@link TableMetadata#validate()},
+         * that is when a table is created or altered, not when the schema is loaded. Default: accept every table.
+         */
+        default void validateTable(TableMetadata metadata)
+        {
+        }
+
+        /**
+         * Rejects a write this factory's memtables cannot hold, by throwing a
+         * {@link org.apache.cassandra.exceptions.InvalidRequestException}. Called for every partition update of a
+         * mutation before the mutation is written to the commit log, so a refused write leaves no trace to replay.
+         * Default: accept every update.
+         */
+        default void validateUpdate(PartitionUpdate update)
+        {
+        }
     }
 
     /**

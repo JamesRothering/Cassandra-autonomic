@@ -1,0 +1,8 @@
+discard_bench: arena 300000 partitions, 0 writers: apply 5663 ns [4779-5825], walk 186 ms [179-197], drop 14 ms [12-17], owned 129 MiB, n=5
+discard_bench: arena 300000 partitions, 2 writers: apply 5083 ns [4664-5664], walk 203 ms [195-237], drop 110 ms [104-143], owned 129 MiB, n=5
+discard_bench: boxed 300000 partitions, 0 writers: apply 2400 ns [2347-2450], walk 159 ms [148-175], drop 168 ms [159-179], owned 121 MiB, n=5
+discard_bench: boxed 300000 partitions, 2 writers: apply 2610 ns [1975-3137], walk 284 ms [171-970], drop 605 ms [316-1377], owned 121 MiB, n=5
+discard_bench: arena 300000 partitions, 0 writers: apply 2662 ns [2557-2720], walk 154 ms [152-161], drop 17 ms [16-21], owned 138 MiB, n=5
+discard_bench: arena 300000 partitions, 2 writers: apply 2459 ns [2432-2548], walk 166 ms [164-175], drop 118 ms [106-124], owned 138 MiB, n=5
+discard_bench: boxed 300000 partitions, 0 writers: apply 2184 ns [2164-2222], walk 144 ms [135-147], drop 158 ms [145-164], owned 121 MiB, n=5
+discard_bench: boxed 300000 partitions, 2 writers: apply 2517 ns [1855-2659], walk 219 ms [164-258], drop 407 ms [262-786], owned 121 MiB, n=5

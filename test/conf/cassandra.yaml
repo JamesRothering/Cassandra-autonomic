@@ -127,6 +127,11 @@ memtable:
             class_name: org.apache.cassandra.cql3.validation.operations.CreateTest$InvalidMemtableFactoryField
         test_memtable_metrics:
             class_name: TrieMemtable
+        # The Rust memtable spike (RustBackedMemtableTest); the library comes from -Dcassandra.rust_memtable.library.
+        test_rust:
+            class_name: org.apache.cassandra.db.memtable.rust.RustBackedMemtable
+            parameters:
+                shards: 4
 # Note: keep the memtable configuration at the end of the file, so that the default mapping can be changed without
 # duplicating the whole section above.
 # ===== DO NOT PUT ANYTHING AFTER MEMTABLE CONFIG AND PRESERVE A NEWLINE AT THE END (other parts of test yamls are appended there) =====

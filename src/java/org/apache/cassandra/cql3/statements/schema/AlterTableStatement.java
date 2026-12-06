@@ -712,7 +712,10 @@ public abstract class AlterTableStatement extends AlterSchemaStatement
 
             params = validateAndUpdateTransactionalMigration(table.isCounter(), table.params, params);
 
-            return keyspace.withSwapped(keyspace.tables.withSwapped(table.withSwapped(params)));
+            TableMetadata altered = table.withSwapped(params);
+            // The memtable named by the new options must accept the table (Memtable.Factory.validateTable).
+            altered.params.memtable.factory().validateTable(altered);
+            return keyspace.withSwapped(keyspace.tables.withSwapped(altered));
         }
     }
 

@@ -1,0 +1,26 @@
+started CassandraDaemon pid 275350
+write: Op rate                   :    2,183 op/s  [insert: 2,183 op/s]
+write: Partition rate            :    2,183 pk/s  [insert: 2,183 pk/s]
+write: Row rate                  :    5,469 row/s [insert: 5,469 row/s]
+write: Latency mean              :    3.6 ms [insert: 3.6 ms]
+write: Latency 99th percentile   :    8.8 ms [insert: 8.8 ms]
+write: Total errors              :          0 [insert: 0]
+write: Total operation time      : 00:02:00
+mixed: Op rate                   :    2,104 op/s  [insert: 515 op/s, partition: 534 op/s, point: 1,055 op/s]
+mixed: Latency mean              :    3.7 ms [insert: 3.7 ms, partition: 3.7 ms, point: 3.7 ms]
+mixed: Latency 99th percentile   :    8.4 ms [insert: 8.4 ms, partition: 8.5 ms, point: 8.3 ms]
+mixed: Total errors              :          0 [insert: 0, partition: 0, point: 0]
+mixed: Total operation time      : 00:01:00
+memtable class: 1 log lines mention RustBackedMemtable
+	Space used (live): 86949991
+		SSTable count: 2
+		Old SSTable count: 0
+		Space used (live): 86949991
+		Number of partitions (estimate): 302677
+		Memtable cell count: 0
+		Memtable data size: 0
+		Local read count: 196670
+		Local write count: 394991
+errors in system.log: 0
+84M	/home/james/cassandra-arena/build/rust-smoke/data
+stopped pid 275350
