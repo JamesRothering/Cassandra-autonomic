@@ -160,3 +160,10 @@ After the review fixes (commit 873b84d3a0), JDK 17: `RealLoadSpikeScenarioTest` 
 healthy max p99/baseline 1.73 (read) and 1.44 (write), no diagnosis or action at baseline, breach 20.5 s after the
 delay at 91.0x, learned SLO 5000 us before, at and 15 s into the breach. Restoring before the detectors run (review
 finding 5) has no automated test: it lives in `AutonomicService.controlTick` and was checked by reading the code.
+
+## TODO on EC2 (owner, 2026-12-06)
+
+- Re-check `learned_multiplier` 3.0 and `learned_floor` 5 ms on EC2 hardware when the EC2 gauntlet runs. The owner
+  accepted both defaults on evidence from one node on the shared development VM (healthy p99 1.20 to 1.44 times the
+  baseline, 2.07 times once while warming up; a 20 ms delay caught at 60 to 91 times the SLO). Repeat the healthy and
+  delayed runs of `LearnedLatencySloRealNodeTest` on EC2 and confirm the headroom over the worst healthy case.
