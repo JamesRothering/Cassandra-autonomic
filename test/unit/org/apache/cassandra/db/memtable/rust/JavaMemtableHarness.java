@@ -23,6 +23,8 @@ import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.util.concurrent.atomic.AtomicReference;
 
+import org.junit.Assume;
+
 import org.apache.cassandra.db.ColumnFamilyStore;
 import org.apache.cassandra.db.DataRange;
 import org.apache.cassandra.db.DecoratedKey;
@@ -56,11 +58,18 @@ final class JavaMemtableHarness
         this.memtable = newMemtable();
     }
 
-    /** Points the Rust spike at the library built by {@code cargo build --release}, unless already set. */
+    /**
+     * Points the Rust spike at the library built by {@code cargo build --release}, unless already set. Rust is
+     * optional in the build: without the library (and without the property) the calling test class is skipped, not
+     * failed.
+     */
     static void setLibraryPathIfUnset()
     {
-        SpikeProperties.setIfUnset(NativeMemtable.LIBRARY_PROPERTY,
-                                   new File("native/memtable-rs/target/release/libmemtable_jni.so").getAbsolutePath());
+        File built = new File("native/memtable-rs/target/release/libmemtable_jni.so");
+        SpikeProperties.setIfUnset(NativeMemtable.LIBRARY_PROPERTY, built.getAbsolutePath());
+        String path = System.getProperty(NativeMemtable.LIBRARY_PROPERTY); // checkstyle: suppress nearby 'blockSystemPropertyUsage'
+        Assume.assumeTrue("Rust memtable library not built (run cargo build --release in native/memtable-rs): " + path,
+                          path != null && new File(path).exists());
     }
 
     private Memtable newMemtable()
