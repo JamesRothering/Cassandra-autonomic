@@ -781,3 +781,24 @@ The reference of a key guard is the larger of the key's baseline and the concurr
 **Alternatives considered.** An absolute hit-rate threshold was rejected: 60% is healthy for one workload and a failure for another. A policy that grows the cache is not part of this ADR. The original text here said it was left out because "the right size depends on memory the layer does not own"; that was wrong and is withdrawn (postmortem `docs/postmortems/2026-11-22-cache-and-memory-near-miss.md`, finding 1): the layer already resizes caches through `CacheCapacityActuator` (T4.2), and what it lacks is a measure of memory headroom. Growing caches comes with the memory sensor in T7.16. Making cache misses a cause of pool saturation was rejected, see point 3.
 
 **Consequences.** The layer can name a cache-driven slowdown. A new node, or one just restarted, has no reference level for up to `reference_window`, and reports no `cache_miss_pressure` until then (accepted by the owner, 2026-11-22). The diagnosis stays open for as long as the drop lasts, because the reference keeps the level from before the drop; after `relearn_after_ms` (default 24 hours) of continuous drop the detector takes the new level as normal, so a deliberate workload change is reported for a day, not for ever.
+
+## ADR-047: Client clocks are measured, corrected, and only then refused
+
+- **Date:** 2026-12-06
+- **Status:** Accepted (owner, 2026-12-06: "we definitely should fix the client clock"; "the rejection can be if the correction fails"; the correcting driver comes later)
+- **Deliverable:** not yet scheduled (extends PRE-13 / R-13 and PRE-14)
+
+*Cleanliness is next to godliness, and a clean clock is next to a correct write.*
+
+**Context.** Every cell carries a write timestamp, and the newest timestamp wins when copies disagree. Modern drivers set that timestamp from the client's own clock by default (protocol v3 onward); without one the coordinator uses its clock; `USING TIMESTAMP` sets it explicitly. A client whose clock is wrong silently wins or loses against every other writer, and nothing tells anyone. The existing guardrails (`user_timestamps_enabled`, `minimum_/maximum_timestamp_warn/fail_threshold`) are checked only when the statement contains `USING TIMESTAMP` (`ModificationStatement.java:449`, `:521`); a timestamp the driver supplies in the protocol options (`QueryOptions.java:258`) bypasses them entirely, so the common case is unbounded.
+
+**Decision.**
+1. **Measure every client, always.** The coordinator compares each write's client timestamp with its own clock at arrival and keeps a per-client (per connection and per client identity) skew estimate. No protocol change is needed for this.
+2. **Correct before refusing.** A client beyond the skew bound is corrected: first by the correcting driver (PRE-14; later), which receives the server's offset and adjusts its timestamp generator; until that exists, or when the driver cannot be corrected, the coordinator takes the lead and replaces the client timestamp with its own.
+3. **Refuse only when correction fails** (for example a driver that keeps sending skewed timestamps after being told the offset), per cluster setting.
+4. **Every warning goes to three places:** the client (a warning in the native protocol response), the layer's tracking (a diagnosis and the ledger), and the Cassandra system log.
+5. **Close the guardrail gap:** the timestamp bounds apply to driver-supplied timestamps as well as `USING TIMESTAMP`.
+
+**Alternatives considered.** Refusal first (simple, but applications get errors for a problem the server can fix). Coordinator timestamps always (loses per-client ordering across coordinators and breaks applications that reuse a timestamp to make retries idempotent; kept only as the fallback correction). Doing nothing (today's behaviour: silent lost or immortal writes).
+
+**Consequences.** Replacing a client timestamp breaks the "reuse the timestamp on retry" idiom for that client; the warning names it. All safety rules of the layer (tombstone purging, restore, probation) use the time data *arrived* on a node, never the write timestamp, so a skewed client can never make them purge or drop data early.
