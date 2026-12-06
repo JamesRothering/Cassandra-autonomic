@@ -2451,6 +2451,7 @@
   <import file="${build.helpers.dir}/build-bench.xml"/>
   <import file="${build.helpers.dir}/build-sonar.xml"/>
   <import file="${build.helpers.dir}/build-sieve.xml"/>
+  <import file="${build.helpers.dir}/build-pit.xml"/>
   <import file="${build.helpers.dir}/build-accord.xml" />
   <import file="${basedir}/tools/sstableloader/build.xml"/>
   <import file="${build.helpers.dir}/build-autocomplete.xml"/>
