@@ -21,6 +21,11 @@
 
   gauntlet.py run    --subject stock|autonomic --scenario scenarios/S0.yaml --out build/gauntlet/<run-id> [--quick]
   gauntlet.py matrix --subjects stock,autonomic --scenarios S0,S1,... --out build/gauntlet/<run-id> [--quick]
+  gauntlet.py report --out build/gauntlet/<run-id>        (rewrite report.md from the result.json files; old verdict names accepted)
+
+A matrix is INVALID unless S0 (no fault) gets "no harm" on every subject; S0 runs first and the matrix stops if it fails
+(--no-s0-first to turn that off). A run refuses to start on a busy machine (--allow-shared) and is marked tainted if
+other heavy activity shows up during it (machine.py).
 
 See README.md and docs/plan/eval-harness.md. Standard library plus the driver bundled with cqlsh.
 """
@@ -42,6 +47,7 @@ sys.path.insert(0, HERE)
 
 import cluster as cl          # noqa: E402
 import miniyaml               # noqa: E402
+import machine as mc          # noqa: E402
 import probe as pr            # noqa: E402
 import verdict as vd          # noqa: E402
 
@@ -214,7 +220,22 @@ def per_node_config(sc, subject):
     return cfg
 
 
-def run_one(subject, scenario_path, out, quick=False, probe_rate=40, heap="512M", new_size="128M", keep_data=False):
+def own_pids(c):
+    """Pids that belong to the running harness: itself, the nodes, the stress processes (descendants are added by machine.py)."""
+    pids = [os.getpid()]
+    for n in c.nodes:
+        try:
+            pids.append(n.pid())
+            if n.proc:
+                pids.append(n.proc.pid)
+        except Exception:
+            pass
+    pids += [sp.pid for sp in list(_live["stress"])]
+    return [x for x in pids if x]
+
+
+def run_one(subject, scenario_path, out, quick=False, probe_rate=40, heap="512M", new_size="128M", keep_data=False,
+            consecutive=vd.CONSECUTIVE_INTERVALS, machine_cfg=None, allow_shared=False, idle_wait_s=0):
     sc = miniyaml.load_file(scenario_path)
     name = sc["name"]
     base = TIMELINES["quick" if quick else "full"]
@@ -229,15 +250,24 @@ def run_one(subject, scenario_path, out, quick=False, probe_rate=40, heap="512M"
     deadline = int(sc.get("recovery_deadline", base["deadline"]))
     tail_s = int(0.4 * tl["total"]) if quick else 120
 
+    pre = []
+    if not allow_shared:
+        pre = mc.preflight(machine_cfg, wait_s=idle_wait_s)
+        if pre:
+            raise mc.Busy(pre)
+    else:
+        pre = mc.preflight(machine_cfg)            # recorded, not enforced
     out = os.path.abspath(out)
     os.makedirs(out, exist_ok=True)
     result = {"subject": subject, "scenario": name, "title": sc.get("title"), "category": sc.get("category"),
               "quick": quick, "timeline": tl, "recovery_deadline_s": deadline, "probe_rate": probe_rate,
-              "heap": heap, "load": sc.get("load"), "started": time.strftime("%Y-%m-%dT%H:%M:%S"), "events": []}
+              "heap": heap, "load": sc.get("load"), "consecutive_intervals": consecutive,
+              "allow_shared": allow_shared, "preflight_evidence": pre, "started": time.strftime("%Y-%m-%dT%H:%M:%S"), "events": []}
     free0 = disk_free_mb(out)
     c = cl.Cluster(HOME, os.path.join(out, "cluster"), heap=heap, new_size=new_size)
     _live["clusters"].append(c)
     sampler = Sampler(c)
+    watch = mc.Watch(lambda: own_pids(c), machine_cfg)
     p = None
     stress_procs = []
     t_run = time.time()
@@ -259,6 +289,8 @@ def run_one(subject, scenario_path, out, quick=False, probe_rate=40, heap="512M"
         stress_procs.append(("base", base_p, os.path.join(out, "stress-base.log"), spec))
         p.start()
         t0 = p.t0
+        watch.t0 = t0
+        watch.start()
         log("probe and load started; timeline %s" % json.dumps(tl))
 
         fault_start = tl["warmup"] + tl["baseline"]
@@ -292,6 +324,11 @@ def run_one(subject, scenario_path, out, quick=False, probe_rate=40, heap="512M"
         for n in c.nodes:
             n.thaw()                                  # never leave a node frozen for the final checks
         p.stop()
+        watch.stop_flag.set()
+        result["machine"] = watch.result()
+        result["tainted"] = result["machine"]["tainted"]
+        if result["tainted"]:
+            log("TAINTED: other activity on the machine: %s" % mc.describe_taint(result["machine"]))
         log("probe stopped: %d ops logged; checking cluster" % len(p.log))
         for _, sp, _, _ in stress_procs:
             kill_stress(sp)
@@ -314,7 +351,7 @@ def run_one(subject, scenario_path, out, quick=False, probe_rate=40, heap="512M"
                                                     "ledger_keys": len(p.ledger), "note": "QUORUM not possible at the end"}
         result["ledger"] = ledger
         p.write_log(os.path.join(out, "probe.csv"))
-        v = vd.evaluate(p.log, tl, ledger, end, misconfig, deadline, tail_s)
+        v = vd.evaluate(p.log, tl, ledger, end, misconfig, deadline, tail_s, consecutive)
         result.update({"verdict": v.pop("verdict"), "service": v})
 
         result["stress"] = {nm: parse_stress(path, int(sp_spec.get("rate", DEFAULT_RATE))) for nm, _, path, sp_spec in stress_procs}
@@ -322,7 +359,10 @@ def run_one(subject, scenario_path, out, quick=False, probe_rate=40, heap="512M"
         if subject.startswith("autonomic"):
             result["layer"] = collect_layer(c, out)
         result["resources"] = {"peak_machine_used_mb": sampler.peak_used, "peak_node_rss_total_mb": sampler.peak_node_rss}
-        log("%s/%s verdict: %s %s" % (subject, name, result["verdict"], "; ".join(v["reasons"])))
+        log("%s/%s verdict: %s%s %s" % (subject, name, vd.verdict_text(result["verdict"]), " (TAINTED)" if result.get("tainted") else "",
+                                        "; ".join(v["reasons"])))
+        if v["blips"]["count"]:
+            log("%d blip(s) (single intervals outside the service level, not counted): %s" % (v["blips"]["count"], v["blips"]["times"]))
     except BaseException as e:
         result["error"] = "%s: %s" % (type(e).__name__, e)
         result["verdict"] = "harness_error"
@@ -331,6 +371,7 @@ def run_one(subject, scenario_path, out, quick=False, probe_rate=40, heap="512M"
             raise
     finally:
         sampler.stop_flag.set()
+        watch.stop_flag.set()
         for _, sp, _, _ in stress_procs:
             kill_stress(sp)
         if p:
@@ -340,6 +381,9 @@ def run_one(subject, scenario_path, out, quick=False, probe_rate=40, heap="512M"
             c.remove_data()
         if c in _live["clusters"]:
             _live["clusters"].remove(c)
+        if "machine" not in result and watch.samples:
+            result["machine"] = watch.result()
+            result["tainted"] = result["machine"]["tainted"]
         result["run_seconds"] = round(time.time() - t_run)
         result["disk_free_mb_before"] = free0
         result["disk_free_mb_after"] = disk_free_mb(out)
@@ -377,6 +421,23 @@ def collect_layer(c, out):
 
 # ---- report
 
+def load_result(path):
+    """Read a result.json; verdict names of older runs (sailed, recovered, needs_operator) are mapped to the current ones."""
+    with open(path) as f:
+        r = json.load(f)
+    r["verdict"] = vd.normalize_verdict(r.get("verdict"))
+    return r
+
+
+def load_results(out):
+    res = []
+    for d in sorted(os.listdir(out)):
+        p = os.path.join(out, d, "result.json")
+        if os.path.isfile(p):
+            res.append(load_result(p))
+    return res
+
+
 def fmt_cell(r):
     if r.get("verdict") == "harness_error":
         return "HARNESS ERROR"
@@ -385,10 +446,13 @@ def fmt_cell(r):
     bad = ""
     if lg.get("lost_writes") or lg.get("zombies"):
         bad = " LOST %d ZOMBIE %d" % (lg.get("lost_writes", 0), lg.get("zombies", 0))
-    return "%s (p99 %s/%s ms, %ds out%s)" % (r["verdict"], s["worst_p99_ms"], s["baseline_p99_ms"], s["seconds_outside"], bad)
+    bl = (s.get("blips") or {}).get("count")
+    blips = ", %d blip%s" % (bl, "" if bl == 1 else "s") if bl else ""
+    taint = " **TAINTED**" if r.get("tainted") else ""
+    return "%s%s (p99 %s/%s ms, %ds out%s%s)" % (vd.verdict_text(r["verdict"]), taint, s["worst_p99_ms"], s["baseline_p99_ms"], s["seconds_outside"], blips, bad)
 
 
-def write_report(results, out):
+def write_report(results, out, stopped_early=False):
     scs = []
     subs = []
     for r in results:
@@ -397,49 +461,94 @@ def write_report(results, out):
         if r["subject"] not in subs:
             subs.append(r["subject"])
     by = {(r["subject"], r["scenario"]): r for r in results}
-    L = ["# Gauntlet report", "", "Run directory: `%s`. Quick timeline: %s. Cell: verdict (worst p99 / baseline p99, seconds outside the service level, ledger problems)." % (out, any(r.get("quick") for r in results)), "",
-         "| scenario | " + " | ".join(subs) + " |", "|---|" + "---|" * len(subs)]
+    gate = vd.s0_gate(results)
+    L = ["# Gauntlet report", ""]
+    if gate["status"] == "invalid":
+        L += ["## INVALID: the no-fault control (S0) did not get \"no harm\" on every subject", "",
+              "A matrix whose S0 is not clean measures the machine, not the subjects (report 2026-11-28, G-2). The numbers below are "
+              "not a result and no comparison between subjects is made.", ""]
+        L += s0_table(gate)
+        if stopped_early:
+            L += ["", "The matrix was stopped after S0 (`--s0-first`); the other scenarios were not run."]
+        L.append("")
+    elif gate["status"] == "not_calibrated":
+        L += ["## NOT CALIBRATED: %s" % gate["why"], "",
+              "Without a clean S0 (no fault, \"no harm\" on every subject) there is no evidence that the machine and the "
+              "service level are quiet enough for a difference to mean anything. Treat every verdict below as uncalibrated.", ""]
+    else:
+        L += ["Calibration: S0 (no fault) got \"no harm\" on every subject, none tainted.", ""]
+        L += s0_table(gate)
+        L.append("")
+    tainted = [r for r in results if r.get("tainted")]
+    if tainted:
+        L += ["## Tainted runs", "", "Other heavy activity was seen on the machine during these runs. Their verdicts are reported but "
+              "flagged, and they are excluded from the comparison.", ""]
+        for r in tainted:
+            L.append("- %s/%s: %s" % (r["subject"], r["scenario"], mc.describe_taint(r.get("machine") or {})))
+        L.append("")
+    shared = [r for r in results if r.get("allow_shared")]
+    if shared:
+        L += ["Started with `--allow-shared` (the pre-start machine check was not enforced): %s." % ", ".join("%s/%s" % (r["subject"], r["scenario"]) for r in shared), ""]
+    L += ["Run directory: `%s`. Quick timeline: %s. Cell: verdict (worst p99 / baseline p99, seconds outside the service level, blips, ledger problems). "
+          "A breach needs %s consecutive 10 s intervals outside the service level; fewer is a blip and does not change the verdict." % (
+              out, any(r.get("quick") for r in results), next((r.get("consecutive_intervals") for r in results if r.get("consecutive_intervals")), "?")), "",
+          "| scenario | " + " | ".join(subs) + " |", "|---|" + "---|" * len(subs)]
     for s in scs:
         t = next(r for r in results if r["scenario"] == s).get("title") or ""
         L.append("| %s %s | " % (s, t) + " | ".join(fmt_cell(by[(u, s)]) if (u, s) in by else "-" for u in subs) + " |")
-    L += ["", "## Numbers", "", "| scenario | subject | verdict | baseline p99 ms | worst p99 ms | intervals outside | errors by kind | lost | zombie | unknown (present/absent) | stale reads | layer actions | run s |", "|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
+    L += ["", "## Numbers", "", "| scenario | subject | verdict | baseline p99 ms | worst p99 ms | intervals outside | blips (count, times s) | errors by kind | lost | zombie | unknown (present/absent) | stale reads | layer actions | run s |", "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
     for r in results:
         if r.get("verdict") == "harness_error":
-            L.append("| %s | %s | HARNESS ERROR: %s |||||||||||" % (r["scenario"], r["subject"], r.get("error")))
+            L.append("| %s | %s | HARNESS ERROR: %s ||||||||||||" % (r["scenario"], r["subject"], r.get("error")))
             continue
         s, lg = r["service"], r["ledger"]
-        L.append("| %s | %s | %s | %s | %s | %d/%d | %s | %s | %s | %s/%s | %s | %s | %s |" % (
-            r["scenario"], r["subject"], r["verdict"], s["baseline_p99_ms"], s["worst_p99_ms"], s["intervals_outside"], s["intervals_total"],
+        bl = s.get("blips") or {"count": 0, "times": []}
+        L.append("| %s | %s | %s%s | %s | %s | %d/%d | %s | %s | %s | %s | %s/%s | %s | %s | %s |" % (
+            r["scenario"], r["subject"], vd.verdict_text(r["verdict"]), " (TAINTED)" if r.get("tainted") else "", s["baseline_p99_ms"], s["worst_p99_ms"],
+            s["intervals_outside"], s["intervals_total"], "%d %s" % (bl["count"], bl["times"]) if bl["count"] else "0",
             json.dumps(s["errors_by_kind"]) if s["errors_by_kind"] else "none", lg.get("lost_writes"), lg.get("zombies"),
             lg.get("unknown_ops_present"), lg.get("unknown_ops_absent"), lg.get("stale_reads_midrun"),
             (r.get("layer") or {}).get("actions_total", "-"), r.get("run_seconds")))
     L += ["", "## What differed", ""]
-    diffs = 0
-    for s in scs:
-        rs = [by[(u, s)] for u in subs if (u, s) in by and by[(u, s)].get("verdict") != "harness_error"]
-        if len(rs) < 2:
-            continue
-        a, b = rs[0], rs[1]
-        notes = []
-        if a["verdict"] != b["verdict"]:
-            notes.append("verdict %s=%s, %s=%s" % (a["subject"], a["verdict"], b["subject"], b["verdict"]))
-        for k, label in (("seconds_outside", "seconds outside the service level"), ("worst_p99_ms", "worst p99 ms")):
-            x, y = a["service"][k], b["service"][k]
-            if x != y and (abs(x - y) > 0.25 * max(x, y, 1)):
-                notes.append("%s: %s=%s, %s=%s" % (label, a["subject"], x, b["subject"], y))
-        for r in (a, b):
-            if r["ledger"].get("lost_writes") or r["ledger"].get("zombies"):
-                notes.append("%s has lost writes/zombies" % r["subject"])
-            if (r.get("layer") or {}).get("actions_total"):
-                notes.append("%s layer actions: %s" % (r["subject"], json.dumps({k: v["actions_by_actuator"] for k, v in r["layer"]["nodes"].items() if v.get("actions")})))
-        if notes:
-            diffs += 1
-            L.append("- **%s**: " % s + "; ".join(notes))
-    if not diffs:
-        L.append("Nothing differed beyond noise (one run each; a single run is evidence, not proof).")
+    if gate["status"] == "invalid":
+        L.append("Not presented: the calibration (S0) is invalid.")
+    else:
+        diffs = 0
+        for s in scs:
+            rs = [by[(u, s)] for u in subs if (u, s) in by and by[(u, s)].get("verdict") != "harness_error" and not by[(u, s)].get("tainted")]
+            if len(rs) < 2:
+                continue
+            a, b = rs[0], rs[1]
+            notes = []
+            if a["verdict"] != b["verdict"]:
+                notes.append("verdict %s=%s, %s=%s" % (a["subject"], vd.verdict_text(a["verdict"]), b["subject"], vd.verdict_text(b["verdict"])))
+            for k, label in (("seconds_outside", "seconds outside the service level"), ("worst_p99_ms", "worst p99 ms")):
+                x, y = a["service"][k], b["service"][k]
+                if x != y and (abs(x - y) > 0.25 * max(x, y, 1)):
+                    notes.append("%s: %s=%s, %s=%s" % (label, a["subject"], x, b["subject"], y))
+            for r in (a, b):
+                if r["ledger"].get("lost_writes") or r["ledger"].get("zombies"):
+                    notes.append("%s has lost writes/zombies" % r["subject"])
+                if (r.get("layer") or {}).get("actions_total"):
+                    notes.append("%s layer actions: %s" % (r["subject"], json.dumps({k: v["actions_by_actuator"] for k, v in r["layer"]["nodes"].items() if v.get("actions")})))
+            if notes:
+                diffs += 1
+                L.append("- **%s**: " % s + "; ".join(notes))
+        if not diffs:
+            L.append("Nothing differed beyond noise (one run each; a single run is evidence, not proof).")
+        if tainted:
+            L.append("Tainted runs were left out of this comparison.")
     L += ["", "A single run is evidence, not proof: repeat each pair at least 3 times before reporting a difference as a finding."]
     with open(os.path.join(out, "report.md"), "w") as f:
         f.write("\n".join(L) + "\n")
+
+
+def s0_table(gate):
+    L = ["| subject | S0 verdict | tainted | seconds outside | worst p99 ms | baseline p99 ms | blips | why not clean |", "|---|---|---|---|---|---|---|---|"]
+    for e in gate["s0"]:
+        L.append("| %s | %s | %s | %s | %s | %s | %s | %s |" % (e["subject"], vd.verdict_text(e["verdict"]), "yes" if e["tainted"] else "no",
+                 e["seconds_outside"], e["worst_p99_ms"], e["baseline_p99_ms"], e["blips"], "; ".join(e["problems"]) or "-"))
+    return L
 
 
 def main():
@@ -453,28 +562,67 @@ def main():
         s.add_argument("--heap", default="512M")
         s.add_argument("--new-size", default="128M")
         s.add_argument("--keep-data", action="store_true")
+        s.add_argument("--consecutive-intervals", type=int, default=vd.CONSECUTIVE_INTERVALS,
+                       help="consecutive 10 s intervals outside the service level that make a breach (default %(default)s); fewer is a blip")
+        s.add_argument("--allow-shared", action="store_true", help="start even if the machine is busy (the run is still tainted if it is disturbed)")
+        s.add_argument("--start-load-per-cpu", type=float, default=mc.DEFAULTS["start_load_per_cpu"], help="refuse to start above this 1-minute load per CPU (default %(default)s)")
+        s.add_argument("--run-load-per-cpu", type=float, default=mc.DEFAULTS["run_load_per_cpu"], help="taint the run above this load per CPU during it (default %(default)s)")
+        s.add_argument("--proc-cpu-pct", type=float, default=mc.DEFAULTS["proc_cpu_pct"], help="a foreign heavy process counts at this %% of one core (default %(default)s)")
+        s.add_argument("--idle-wait", type=int, default=0, help="seconds to wait for a busy machine to calm down before refusing (a matrix waits at least 180 s between runs)")
         if nm == "run":
             s.add_argument("--subject", required=True, choices=sorted(SUBJECT_AUTONOMIC))
             s.add_argument("--scenario", required=True)
         else:
             s.add_argument("--subjects", default="stock,autonomic")
             s.add_argument("--scenarios", default="S0,S1,S2,S3,S4,S5,S6,S7")
+            s.add_argument("--s0-first", action=argparse.BooleanOptionalAction, default=True,
+                           help="run S0 for every subject first and stop if any is not 'no harm' (default on)")
+    s = sub.add_parser("report", help="rewrite report.md from the result.json files under --out")
+    s.add_argument("--out", required=True)
     a = ap.parse_args()
     signal.signal(signal.SIGTERM, _sig)
-    kw = dict(quick=a.quick, probe_rate=a.probe_rate, heap=a.heap, new_size=a.new_size, keep_data=a.keep_data)
-    if a.cmd == "run":
-        r = run_one(a.subject, a.scenario, a.out, **kw)
-        write_report([r], os.path.abspath(a.out))
-        print(json.dumps({k: r.get(k) for k in ("subject", "scenario", "verdict", "error")}))
-        return 0 if r.get("verdict") != "harness_error" else 1
-    results = []
-    out = os.path.abspath(a.out)
-    for sc in a.scenarios.split(","):
-        for sj in a.subjects.split(","):
-            path = sc if os.path.exists(sc) else os.path.join(HERE, "scenarios", sc + ".yaml")
-            results.append(run_one(sj, path, os.path.join(out, "%s-%s" % (sj, os.path.splitext(os.path.basename(path))[0])), **kw))
+    if a.cmd == "report":
+        out = os.path.abspath(a.out)
+        write_report(load_results(out), out)
+        print("wrote " + os.path.join(out, "report.md"))
+        return 0
+    if a.consecutive_intervals < 1:
+        ap.error("--consecutive-intervals must be at least 1")
+    mcfg = {"start_load_per_cpu": a.start_load_per_cpu, "run_load_per_cpu": a.run_load_per_cpu, "proc_cpu_pct": a.proc_cpu_pct}
+    kw = dict(quick=a.quick, probe_rate=a.probe_rate, heap=a.heap, new_size=a.new_size, keep_data=a.keep_data,
+              consecutive=a.consecutive_intervals, machine_cfg=mcfg, allow_shared=a.allow_shared, idle_wait_s=a.idle_wait)
+    try:
+        if a.cmd == "run":
+            r = run_one(a.subject, a.scenario, a.out, **kw)
+            write_report([r], os.path.abspath(a.out))
+            print(json.dumps({k: r.get(k) for k in ("subject", "scenario", "verdict", "tainted", "error")}))
+            return 0 if r.get("verdict") != "harness_error" else 1
+        results = []
+        out = os.path.abspath(a.out)
+        os.makedirs(out, exist_ok=True)
+        names = a.scenarios.split(",")
+        subjects = a.subjects.split(",")
+        control = [n for n in names if os.path.splitext(os.path.basename(n))[0] == vd.CONTROL_SCENARIO]
+        order = (control + [n for n in names if n not in control]) if a.s0_first else names
+        stopped = False
+        for sc in order:
+            for sj in subjects:
+                path = sc if os.path.exists(sc) else os.path.join(HERE, "scenarios", sc + ".yaml")
+                if results:                                   # the load average of the previous run needs time to decay
+                    kw["idle_wait_s"] = max(a.idle_wait, 180)
+                results.append(run_one(sj, path, os.path.join(out, "%s-%s" % (sj, os.path.splitext(os.path.basename(path))[0])), **kw))
+                write_report(results, out)
+            if a.s0_first and sc in control and vd.s0_gate(results)["status"] == "invalid":
+                log("S0 is not clean on every subject: the matrix is INVALID, stopping (see report.md)")
+                stopped = True
+                break
+        write_report(results, out, stopped_early=stopped)
+        return 0
+    except mc.Busy as e:
+        log("REFUSING TO START: the machine is not idle: %s. Use --allow-shared to run anyway (the result will be unreliable)." % e)
+        if a.cmd == "matrix" and results:
             write_report(results, out)
-    return 0
+        return 2
 
 
 if __name__ == "__main__":
