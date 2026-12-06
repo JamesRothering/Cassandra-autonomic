@@ -149,7 +149,17 @@ public final class Signals
     public static final SignalId PEER_LOAD_BYTES = def("peer.load_bytes", "bytes", "LOAD the peer last gossiped (can be stale); also emitted for this node under its own peer subject");
     public static final SignalId PEER_SEVERITY = def("peer.severity", "score", "SEVERITY the peer last gossiped");
     public static final SignalId PEER_ALIVE = def("peer.alive", "bool", "1 if gossip considers the peer alive, 0 if not");
-    public static final SignalId PEER_SNITCH_SCORE = def("peer.snitch_score", "score", "Dynamic snitch score of the endpoint (lower is better); absent without a dynamic snitch");
+    public static final SignalId PEER_SNITCH_SCORE = def("peer.snitch_score", "score", "Dynamic snitch score of the endpoint (lower is better); a routing heuristic, evidence only (decision 11); absent without a dynamic snitch");
+
+    // ---- PeerLatencySensor (subject PEER): the layer's own peer read reply record, over peer_latency.window ----
+    public static final SignalId PEER_REPLY_P50_MICROS = def("peer.reply_p50_micros", "us", "Median of the peer's newest read replies: the newest 10 s intervals of the window holding at least min_samples (about 2 ms resolution); absent without replies");
+    public static final SignalId PEER_REPLY_SAMPLES = def("peer.reply_samples", "count", "Read replies from the peer in the window (READ_RSP; timeouts, range replies and local reads excluded)");
+    public static final SignalId PEER_REPLY_NEWEST_AGE_MS = def("peer.reply_newest_age_ms", "ms", "Age of the newest read reply from the peer; absent if none since the layer started");
+    public static final SignalId PEER_REPLY_BASELINE_MICROS = def("peer.reply_baseline_micros", "us", "The peer's own history: average of its 10 s medians, frozen while it is slow; absent until established");
+    public static final SignalId PEER_READ_TIMEOUTS = def("peer.read_timeouts", "count", "Read requests to the peer that timed out in the window");
+    public static final SignalId PEER_READ_ATTEMPTS = def("peer.read_attempts", "count", "Read replies, range replies and read timeouts of the peer in the window; emitted only for a 10 s interval with new ones");
+    public static final SignalId PEER_OPINIONS_SLOW = def("peer.opinions_slow", "count", "Other live nodes whose fresh gossiped opinion is that the peer is slow");
+    public static final SignalId PEER_OPINIONS_HEALTHY = def("peer.opinions_healthy", "count", "Other live nodes whose fresh gossiped opinion is that the peer is healthy");
 
     // ---- HotPartitionSensor (subject PARTITION; detail is the raw key as lowercase hex) ----
     public static final SignalId PARTITION_READ_SHARE = def("partition.read_share", "fraction", "Share (0 to 1) of the table's reads in the last sampling window that hit this partition");

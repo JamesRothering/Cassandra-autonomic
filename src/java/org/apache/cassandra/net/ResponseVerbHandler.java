@@ -82,7 +82,8 @@ class ResponseVerbHandler implements IVerbHandler
         }
         else
         {
-            MessagingService.instance().latencySubscribers.maybeAdd(cb, message.from(), latencyNanos, NANOSECONDS);
+            MessagingService.instance().latencySubscribers.maybeAdd(cb, message.from(), latencyNanos, NANOSECONDS,
+                                                                message.verb() == Verb.RANGE_RSP ? LatencySubscribers.Source.RANGE_REPLY : LatencySubscribers.Source.READ_REPLY);
             cb.onResponse(message);
         }
     }

@@ -3100,6 +3100,19 @@ storage_compatibility_mode: NONE
 #     learning_window: 1h
 #     min_learning: 30m
 #     relearn_after: 24h
+#   peer_latency:                  # the layer's own record of peer read reply times (FM-CLU-02)
+#     window: 120s                 # replies and timeouts are judged over this window
+#     baseline_half_life: 10m      # each peer's own history: average of its 10 s medians, frozen while it is slow
+#     min_samples: 8               # fewer replies in the window: the peer is unknown, never slow by latency
+#     interval_min_samples: 3      # a 10 s interval feeds the history only with this many replies
+#     baseline_min_intervals: 6    # the history counts after this many such intervals
+#     own_ratio: 3.0               # slow: median at least 3x its own history,
+#     peer_ratio: 3.0              # at least 3x the median of the other known peers,
+#     min_excess: 5ms              # and at least 5 ms above its history (reply times have ~2 ms resolution)
+#     timeout_fraction: 0.2        # or slow by timeouts: at least min_timeouts, and a timeout fraction this much above
+#                                  # (and peer_ratio times) the other peers' median fraction
+#     min_timeouts: 3
+#     publish_opinions: true       # gossip this node's opinion of each peer (ApplicationState X2) for confirmation
 #   sampling:
 #     enabled: true
 #     window: 10s
@@ -3128,11 +3141,12 @@ storage_compatibility_mode: NONE
 #     # after relearn_after_ms (24 hours) of continuous drop the new level is taken as normal and the diagnosis clears.
 #     # The key cache may be unused (no requests) on the BTI sstable format.
 #     cache_miss_pressure: { enabled: true, drop: 0.2, reference_window_ms: 3600000, relearn_after_ms: 86400000 }
-#     # The next three compare peers using gossip and dynamic snitch data, which can be seconds to a minute old
-#     # (gossiped load refreshes about once a minute); treat them as slow, approximate signals.
+#     # node_imbalance compares gossiped load, which refreshes about once a minute: a slow, approximate signal.
 #     node_imbalance: { enabled: true, load_ratio: 1.5, min_peers: 3, min_load_bytes: 1073741824 }
-#     degraded_peer: { enabled: true, score_ratio: 2.0, min_peers: 3 }
-#     degraded_self: { enabled: true, slo_multiple: 1.0, score_ratio: 2.0, min_peers: 3 }
+#     # degraded_peer and degraded_self judge peers on the layer's own reply record (peer_latency above), not on the
+#     # dynamic snitch score; their former keys score_ratio and min_peers are ignored with a warning.
+#     degraded_peer: { enabled: true, slowness: 1.0 }   # 1.0 = the peer_latency thresholds
+#     degraded_self: { enabled: true, slo_multiple: 1.0 }
 #     # every detector also accepts clear_threshold (default 80% of its raise value),
 #     # max_signal_age_ms (default 120000) and max_subjects (default 1000)
 #     baseline_drift: { enabled: true }   # INFO diagnosis while a knob differs from this file
