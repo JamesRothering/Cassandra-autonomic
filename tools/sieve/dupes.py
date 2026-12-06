@@ -32,6 +32,7 @@ Overlapping windows are merged into blocks; a block is reported once per pair of
 """
 
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -89,7 +90,8 @@ def java_files(paths):
     for p in paths:
         if os.path.isfile(p):
             yield p
-        for root, _, files in os.walk(p):
+        for root, dirs, files in os.walk(p):
+            dirs.sort()
             for f in sorted(files):
                 if f.endswith(".java"):
                     yield os.path.join(root, f)
@@ -129,7 +131,8 @@ def find(files_tokens, n, mode):
     blocks = []
     for b in found:
         ta, tb = files_tokens[b["a"]], files_tokens[b["b"]]
-        blocks.append({"tokens": b["b_end"] - b["b_start"] + 1,
+        fp = hashlib.md5("\x00".join(t[idx] for t in ta[b["a_start"]:b["a_start"] + n]).encode("utf-8")).hexdigest()[:12]
+        blocks.append({"tokens": b["b_end"] - b["b_start"] + 1, "fa": b["a"], "fb": b["b"], "fp": fp,
                        "a": "%s:%d-%d" % (b["a"], ta[b["a_start"]][2], ta[b["a_end"]][2]),
                        "b": "%s:%d-%d" % (b["b"], tb[b["b_start"]][2], tb[b["b_end"]][2])})
     blocks.sort(key=lambda x: -x["tokens"])

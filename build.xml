@@ -792,6 +792,7 @@
         <antcall target="rat-check" inheritrefs="true"/>
         <antcall target="checkstyle" inheritrefs="true"/>
         <antcall target="checkstyle-test" inheritrefs="true"/>
+        <antcall target="sieve-dupes-gate" inheritrefs="true"/>
     </target>
 
     <!-- Stress build file -->
@@ -2449,6 +2450,7 @@
   <import file="${build.helpers.dir}/build-cqlsh.xml"/>
   <import file="${build.helpers.dir}/build-bench.xml"/>
   <import file="${build.helpers.dir}/build-sonar.xml"/>
+  <import file="${build.helpers.dir}/build-sieve.xml"/>
   <import file="${build.helpers.dir}/build-accord.xml" />
   <import file="${basedir}/tools/sstableloader/build.xml"/>
   <import file="${build.helpers.dir}/build-autocomplete.xml"/>

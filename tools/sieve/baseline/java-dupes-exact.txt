@@ -1,0 +1,56 @@
+#
+# Licensed to the Apache Software Foundation (ASF) under one
+# or more contributor license agreements.  See the NOTICE file
+# distributed with this work for additional information
+# regarding copyright ownership.  The ASF licenses this file
+# to you under the Apache License, Version 2.0 (the
+# "License"); you may not use this file except in compliance
+# with the License.  You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+#
+# Exact duplicated blocks (>= 60 tokens) when the gate was introduced (ratchet).
+# key = hash of the block's first 60 tokens (same in every copy), value = tokens in all its copies.
+# Only ever remove lines or lower values. See docs/plan/quality-gates.md.
+072e30288632	158
+0e2a13f540bf	152
+137d7d6d7fe5	188
+149e8821dbab	198
+1fb403466224	130
+38170dce21ac	152
+4346abc9c1cc	176
+55eaa5631e54	180
+5e6770033d85	122
+6f1ac03b4df8	138
+8912384da8f6	136
+8d166e5d75b0	124
+91c98d664c82	136
+92ef47d51418	176
+967e15781869	130
+96da15d72dae	166
+97d8db75c215	160
+a66d0f2350ca	124
+a6fd46ac4d92	148
+ac3dbbff98b9	158
+af8c85dc3390	164
+b00536edab6a	154
+b804204f8420	120
+be5ca87684c9	176
+c0b4a706ef43	352
+c4621042c68f	136
+c7acaed42436	168
+cbd5f032697d	134
+d87f45b57fc4	126
+dede29153dbe	122
+e192afaca74f	130
+e418507a4447	120
+f1a4a9f64e63	204
+f238f3863676	134
+f35efcb68e84	122
+f8c8ef0f0040	144

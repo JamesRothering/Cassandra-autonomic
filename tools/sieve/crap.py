@@ -64,8 +64,8 @@ def methods(report, prefix):
                 lines = sum(cs.get("LINE", (0, 0)))
                 cov = lcov if lcov is not None else 0.0
                 crap = comp * comp * (1.0 - cov) ** 3 + comp
-                yield {"package": pkg.get("name"), "class": cls.get("name").split("/")[-1], "file": src,
-                       "method": m.get("name"), "line": int(m.get("line") or 0), "complexity": comp,
+                yield {"package": pkg.get("name"), "class": cls.get("name").split("/")[-1], "fqcn": cls.get("name"),
+                       "file": src, "method": m.get("name"), "desc": m.get("desc"), "line": int(m.get("line") or 0), "complexity": comp,
                        "lines": lines, "line_cov": None if lcov is None else round(lcov, 3),
                        "branch_cov": None if bcov is None else round(bcov, 3), "crap": round(crap, 1)}
 

@@ -1,0 +1,117 @@
+#
+# Licensed to the Apache Software Foundation (ASF) under one
+# or more contributor license agreements.  See the NOTICE file
+# distributed with this work for additional information
+# regarding copyright ownership.  The ASF licenses this file
+# to you under the Apache License, Version 2.0 (the
+# "License"); you may not use this file except in compliance
+# with the License.  You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+#
+# Java methods in the autonomic layer with CRAP > 12 when the gate was introduced (ratchet).
+# key = class#method+descriptor, value = CRAP. Only ever remove lines; never raise a value.
+# See docs/plan/quality-gates.md.
+org/apache/cassandra/autonomic/AutonomicService#controlTick()V	15.1
+org/apache/cassandra/autonomic/AutonomicService#getClusterStatus()Ljava/util/Map;	42
+org/apache/cassandra/autonomic/AutonomicService#resumeSplit(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ljava/util/Map;	42
+org/apache/cassandra/autonomic/AutonomicService#unsplitPartition(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Z)Ljava/util/Map;	240
+org/apache/cassandra/autonomic/AutonomicVirtualTables$ComponentsTable#data()Lorg/apache/cassandra/db/virtual/AbstractVirtualTable$DataSet;	16.7
+org/apache/cassandra/autonomic/analyze/ThresholdDetector#evaluate(Lorg/apache/cassandra/autonomic/model/Subject;Lorg/apache/cassandra/autonomic/knowledge/KnowledgeView;J)Lorg/apache/cassandra/autonomic/model/Diagnosis;	33
+org/apache/cassandra/autonomic/analyze/detectors/CacheMissPressureDetector#beginEvaluation(Lorg/apache/cassandra/autonomic/knowledge/KnowledgeView;)V	15
+org/apache/cassandra/autonomic/analyze/detectors/Detectors#build(Lorg/apache/cassandra/autonomic/config/AutonomicConfig;)Ljava/util/List;	13
+org/apache/cassandra/autonomic/analyze/detectors/RepairOverdueDetector$Production#lastFinishMillis(Lorg/apache/cassandra/repair/autorepair/AutoRepairConfig$RepairType;J)Ljava/util/Map;	79.9
+org/apache/cassandra/autonomic/analyze/detectors/SplitOutcomeDetectors$UnsplitPending#analyze(Lorg/apache/cassandra/autonomic/knowledge/KnowledgeView;)Ljava/util/List;	28.4
+org/apache/cassandra/autonomic/analyze/detectors/SplitOutcomeDetectors$UnsplitPending#waiting(Lorg/apache/cassandra/tcm/ClusterMetadata;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Z	30
+org/apache/cassandra/autonomic/coord/Claim#equals(Ljava/lang/Object;)Z	12.3
+org/apache/cassandra/autonomic/coord/ClusterCoordinator#claim(Lorg/apache/cassandra/autonomic/coord/Lane;Ljava/util/UUID;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/Map;Z)Lorg/apache/cassandra/autonomic/coord/ClusterCoordinator$Outcome;	12.3
+org/apache/cassandra/autonomic/coord/ClusterLedger#withClaim(Lorg/apache/cassandra/autonomic/coord/Lane;Lorg/apache/cassandra/autonomic/coord/Claim;JJZ)Lorg/apache/cassandra/autonomic/coord/ClusterLedger$Result;	25
+org/apache/cassandra/autonomic/coord/TcmEnvironment#isAlive(Lorg/apache/cassandra/tcm/membership/NodeId;)Z	20
+org/apache/cassandra/autonomic/execute/ActionExecutor#recoverInflight(Ljava/lang/String;Ljava/util/UUID;Ljava/lang/String;Ljava/util/Set;)Z	22.2
+org/apache/cassandra/autonomic/execute/ActionExecutor#start(Ljava/util/UUID;)V	15.5
+org/apache/cassandra/autonomic/execute/ClusterActionExecution#carryOut(Lorg/apache/cassandra/autonomic/execute/ClusterActionExecution$Run;Lorg/apache/cassandra/autonomic/execute/StepResult;)V	14.9
+org/apache/cassandra/autonomic/execute/ClusterActionExecution#recoverOnActuatorThread(Ljava/util/UUID;Lorg/apache/cassandra/autonomic/model/ActionRecord;)V	55.7
+org/apache/cassandra/autonomic/execute/ClusterActionExecution#runStep(Lorg/apache/cassandra/autonomic/execute/ClusterActionExecution$Run;)V	15.2
+org/apache/cassandra/autonomic/execute/actuators/PartitionSplitActuator#creating(Lorg/apache/cassandra/autonomic/coord/Claim;Lorg/apache/cassandra/autonomic/execute/ActionContext;Lorg/apache/cassandra/tcm/ClusterMetadata;Lorg/apache/cassandra/schema/TableMetadata;Lorg/apache/cassandra/autonomic/execute/actuators/PartitionSplitActuator$Target;)Lorg/apache/cassandra/autonomic/execute/StepResult;	16.3
+org/apache/cassandra/autonomic/execute/actuators/PartitionSplitActuator#drive(Lorg/apache/cassandra/autonomic/coord/Claim;Lorg/apache/cassandra/autonomic/execute/ActionContext;Lorg/apache/cassandra/autonomic/execute/actuators/PartitionSplitActuator$Mode;)Lorg/apache/cassandra/autonomic/execute/StepResult;	35.9
+org/apache/cassandra/autonomic/execute/actuators/PartitionSplitActuator#forward(Lorg/apache/cassandra/autonomic/execute/actuators/PartitionSplitActuator$View;Lorg/apache/cassandra/autonomic/execute/ActionContext;)Lorg/apache/cassandra/autonomic/execute/StepResult;	27
+org/apache/cassandra/autonomic/execute/actuators/PartitionSplitActuator#requestAbort(Lorg/apache/cassandra/autonomic/coord/ClusterCoordinator;Ljava/util/function/Supplier;Lorg/apache/cassandra/autonomic/model/Subject;Ljava/lang/String;)Ljava/lang/String;	19.5
+org/apache/cassandra/autonomic/execute/actuators/PartitionSplitActuator#status(Lorg/apache/cassandra/tcm/ClusterMetadata;JLorg/apache/cassandra/autonomic/config/AutonomicConfig$LayoutConfig;J)Ljava/util/List;	24.6
+org/apache/cassandra/autonomic/execute/actuators/PartitionSplitActuator#steady(Lorg/apache/cassandra/autonomic/execute/actuators/PartitionSplitActuator$View;Lorg/apache/cassandra/autonomic/execute/ActionContext;Lorg/apache/cassandra/autonomic/execute/actuators/PartitionSplitActuator$Mode;)Lorg/apache/cassandra/autonomic/execute/StepResult;	14.1
+org/apache/cassandra/autonomic/execute/actuators/PartitionSplitActuator#validate(Lorg/apache/cassandra/autonomic/model/Action;Lorg/apache/cassandra/autonomic/knowledge/KnowledgeView;)Ljava/util/Optional;	28.7
+org/apache/cassandra/autonomic/execute/actuators/PartitionUnsplitActuator#adopt(Lorg/apache/cassandra/autonomic/execute/actuators/PartitionUnsplitActuator$View;Lorg/apache/cassandra/autonomic/execute/ActionContext;Lorg/apache/cassandra/autonomic/execute/actuators/PartitionUnsplitActuator$Mode;)Lorg/apache/cassandra/autonomic/execute/StepResult;	20.7
+org/apache/cassandra/autonomic/execute/actuators/PartitionUnsplitActuator#announced(Lorg/apache/cassandra/autonomic/execute/actuators/PartitionUnsplitActuator$View;Lorg/apache/cassandra/autonomic/execute/ActionContext;)Lorg/apache/cassandra/autonomic/execute/StepResult;	12.4
+org/apache/cassandra/autonomic/execute/actuators/PartitionUnsplitActuator#beginning(Lorg/apache/cassandra/autonomic/execute/actuators/PartitionUnsplitActuator$View;Lorg/apache/cassandra/autonomic/execute/ActionContext;Lorg/apache/cassandra/autonomic/execute/actuators/PartitionUnsplitActuator$Mode;)Lorg/apache/cassandra/autonomic/execute/StepResult;	15.5
+org/apache/cassandra/autonomic/execute/actuators/PartitionUnsplitActuator#choose(Lorg/apache/cassandra/tcm/ClusterMetadata;Lorg/apache/cassandra/schema/TableMetadata;Lorg/apache/cassandra/autonomic/layout/TableLayout;Ljava/nio/ByteBuffer;Lorg/apache/cassandra/autonomic/layout/KeyState;Ljava/lang/String;J)Lorg/apache/cassandra/autonomic/execute/actuators/PartitionUnsplitActuator$Choice;	21.2
+org/apache/cassandra/autonomic/execute/actuators/PartitionUnsplitActuator#cleanup(Lorg/apache/cassandra/autonomic/execute/actuators/PartitionUnsplitActuator$View;Lorg/apache/cassandra/autonomic/execute/ActionContext;)Lorg/apache/cassandra/autonomic/execute/StepResult;	13.8
+org/apache/cassandra/autonomic/execute/actuators/PartitionUnsplitActuator#drive(Lorg/apache/cassandra/autonomic/coord/Claim;Lorg/apache/cassandra/autonomic/execute/ActionContext;Lorg/apache/cassandra/autonomic/execute/actuators/PartitionUnsplitActuator$Mode;)Lorg/apache/cassandra/autonomic/execute/StepResult;	26.4
+org/apache/cassandra/autonomic/execute/actuators/PartitionUnsplitActuator#forward(Lorg/apache/cassandra/autonomic/execute/actuators/PartitionUnsplitActuator$View;Lorg/apache/cassandra/autonomic/execute/ActionContext;)Lorg/apache/cassandra/autonomic/execute/StepResult;	17.6
+org/apache/cassandra/autonomic/execute/actuators/PartitionUnsplitActuator#modeNote(Lorg/apache/cassandra/autonomic/model/Action;)Ljava/lang/String;	90
+org/apache/cassandra/autonomic/execute/actuators/PartitionUnsplitActuator#validate(Lorg/apache/cassandra/autonomic/model/Action;Lorg/apache/cassandra/autonomic/knowledge/KnowledgeView;)Ljava/util/Optional;	15
+org/apache/cassandra/autonomic/execute/actuators/PartitionUnsplitActuator$NodeEnv#allAlive(Lorg/apache/cassandra/tcm/ClusterMetadata;)Z	20
+org/apache/cassandra/autonomic/execute/actuators/PartitionUnsplitActuator$NodeEnv#estimatedBytes(Lorg/apache/cassandra/schema/TableMetadata;Lorg/apache/cassandra/schema/TableMetadata;Ljava/nio/ByteBuffer;II)J	30
+org/apache/cassandra/autonomic/execute/actuators/PartitionUnsplitActuator$NodeEnv#purgeReasons(Lorg/apache/cassandra/tcm/ClusterMetadata;Lorg/apache/cassandra/schema/TableId;Ljava/nio/ByteBuffer;Ljava/util/Set;)Ljava/util/Map;	72
+org/apache/cassandra/autonomic/execute/actuators/ScaleOutActuator#joining(Lorg/apache/cassandra/autonomic/coord/Claim;Lorg/apache/cassandra/autonomic/execute/ActionContext;)Lorg/apache/cassandra/autonomic/execute/StepResult;	14
+org/apache/cassandra/autonomic/knowledge/Series#equals(Ljava/lang/Object;)Z	20
+org/apache/cassandra/autonomic/layout/BackfillTask#current(Lorg/apache/cassandra/tcm/ClusterMetadata;Lorg/apache/cassandra/autonomic/layout/BackfillTask$Pass;)Z	13.1
+org/apache/cassandra/autonomic/layout/BackfillTask#owed(Lorg/apache/cassandra/tcm/ClusterMetadata;Ljava/util/Set;)Ljava/util/List;	15.2
+org/apache/cassandra/autonomic/layout/BackfillTask#pastDeadline(Lorg/apache/cassandra/autonomic/layout/BackfillTask$Pass;Lorg/apache/cassandra/tcm/ClusterMetadata;Z)Z	13
+org/apache/cassandra/autonomic/layout/BackfillTask#readChunk(Lorg/apache/cassandra/schema/TableMetadata;Lorg/apache/cassandra/db/DecoratedKey;Lorg/apache/cassandra/db/ClusteringBound;ZIJ)Lorg/apache/cassandra/autonomic/layout/BackfillTask$Chunk;	21.3
+org/apache/cassandra/autonomic/layout/BackfillTask#run(Lorg/apache/cassandra/autonomic/layout/BackfillTask$Pass;)Lorg/apache/cassandra/autonomic/layout/BackfillTask$Outcome;	17
+org/apache/cassandra/autonomic/layout/BackfillTask#runPending()V	15
+org/apache/cassandra/autonomic/layout/BackfillTask#runReverse(Lorg/apache/cassandra/autonomic/layout/BackfillTask$Pass;)Lorg/apache/cassandra/autonomic/layout/BackfillTask$Outcome;	17
+org/apache/cassandra/autonomic/layout/BasePurge#poll()I	14
+org/apache/cassandra/autonomic/layout/BasePurge#probe(Lorg/apache/cassandra/schema/TableMetadata;Lorg/apache/cassandra/db/DecoratedKey;)Lorg/apache/cassandra/autonomic/layout/BasePurge$Probe;	13.3
+org/apache/cassandra/autonomic/layout/BasePurge#step(Lorg/apache/cassandra/tcm/ClusterMetadata;Lorg/apache/cassandra/tcm/membership/NodeId;Lorg/apache/cassandra/autonomic/layout/TableLayout;Lorg/apache/cassandra/autonomic/layout/KeyState;Lorg/apache/cassandra/schema/TableMetadata;Lorg/apache/cassandra/db/DecoratedKey;Lorg/apache/cassandra/autonomic/layout/BasePurge$Pending;J)Z	23.2
+org/apache/cassandra/autonomic/layout/BasePurge$NodeEnv#repairStates(Lorg/apache/cassandra/schema/TableMetadata;Lorg/apache/cassandra/db/DecoratedKey;)Lorg/apache/cassandra/autonomic/layout/BasePurge$RepairStates;	30
+org/apache/cassandra/autonomic/layout/Eligibility#structural(Lorg/apache/cassandra/schema/TableMetadata;Lorg/apache/cassandra/schema/KeyspaceMetadata;)Ljava/util/List;	23
+org/apache/cassandra/autonomic/layout/EpochWatermarks#allAtLeast(Lorg/apache/cassandra/tcm/Epoch;)Z	42
+org/apache/cassandra/autonomic/layout/HintReport#poll()I	15
+org/apache/cassandra/autonomic/layout/HintReport$NodeEnv#hintFileNames()Ljava/util/Collection;	20
+org/apache/cassandra/autonomic/layout/KeyState#<init>(Lorg/apache/cassandra/autonomic/layout/Phase;Lorg/apache/cassandra/tcm/Epoch;JIILorg/apache/cassandra/tcm/Epoch;Ljava/util/Collection;Ljava/util/UUID;JLjava/util/Collection;Lorg/apache/cassandra/autonomic/layout/KeyState$BaseState;JJLorg/apache/cassandra/autonomic/layout/KeyState$ReverseMode;J)V	12.1
+org/apache/cassandra/autonomic/layout/KeyState#advanced(Lorg/apache/cassandra/autonomic/layout/Phase;ILorg/apache/cassandra/tcm/Epoch;J)Lorg/apache/cassandra/autonomic/layout/KeyState;	19
+org/apache/cassandra/autonomic/layout/KeyState#deserialize(Lorg/apache/cassandra/io/util/DataInputPlus;Lorg/apache/cassandra/tcm/serialization/Version;I)Lorg/apache/cassandra/autonomic/layout/KeyState;	14.5
+org/apache/cassandra/autonomic/layout/KeyState#equals(Ljava/lang/Object;)Z	21.6
+org/apache/cassandra/autonomic/layout/LayoutHeader#equals(Ljava/lang/Object;)Z	16.9
+org/apache/cassandra/autonomic/layout/LayoutReads#add(Ljava/util/List;Lorg/apache/cassandra/autonomic/layout/LayoutReads$Piece$Kind;Lorg/apache/cassandra/dht/AbstractBounds;Lorg/apache/cassandra/autonomic/layout/LayoutReads$End;Lorg/apache/cassandra/autonomic/layout/LayoutReads$End;Lorg/apache/cassandra/autonomic/layout/LayoutReads$RoutedInRange;)V	15
+org/apache/cassandra/autonomic/layout/LayoutReads#execute(Lorg/apache/cassandra/db/SinglePartitionReadCommand$Group;[Lorg/apache/cassandra/autonomic/layout/RoutedKey;Lorg/apache/cassandra/tcm/ClusterMetadata;Lorg/apache/cassandra/db/ConsistencyLevel;Lorg/apache/cassandra/transport/Dispatcher$RequestTime;Lorg/apache/cassandra/autonomic/layout/LayoutReads$Validation;)Lorg/apache/cassandra/db/partitions/PartitionIterator;	13.9
+org/apache/cassandra/autonomic/layout/LayoutRegistry#withAdoptedKey(Lorg/apache/cassandra/schema/TableId;Ljava/nio/ByteBuffer;Lorg/apache/cassandra/autonomic/layout/Phase;Ljava/util/UUID;Ljava/util/UUID;)Lorg/apache/cassandra/autonomic/layout/LayoutRegistry$Result;	15.2
+org/apache/cassandra/autonomic/layout/LayoutRegistry#withAdvancedKey(Lorg/apache/cassandra/schema/TableId;Ljava/nio/ByteBuffer;Ljava/util/UUID;Lorg/apache/cassandra/autonomic/layout/Phase;Lorg/apache/cassandra/autonomic/layout/Phase;ILorg/apache/cassandra/tcm/Epoch;J)Lorg/apache/cassandra/autonomic/layout/LayoutRegistry$Result;	20.1
+org/apache/cassandra/autonomic/layout/LayoutRegistry#withBegunReverse(Lorg/apache/cassandra/schema/TableId;Ljava/nio/ByteBuffer;Ljava/util/UUID;Ljava/util/UUID;Lorg/apache/cassandra/autonomic/layout/KeyState$ReverseMode;JLjava/lang/String;Lorg/apache/cassandra/tcm/Epoch;J)Lorg/apache/cassandra/autonomic/layout/LayoutRegistry$Result;	21.1
+org/apache/cassandra/autonomic/layout/LayoutRegistry#withRegisteredKey(Lorg/apache/cassandra/autonomic/layout/LayoutHeader;Ljava/nio/ByteBuffer;Ljava/util/UUID;Lorg/apache/cassandra/tcm/Epoch;J)Lorg/apache/cassandra/autonomic/layout/LayoutRegistry$Result;	16.1
+org/apache/cassandra/autonomic/layout/LayoutRegistry#withReleasedKey(Lorg/apache/cassandra/schema/TableId;Ljava/nio/ByteBuffer;Ljava/util/UUID;Lorg/apache/cassandra/autonomic/layout/KeyState$BaseState;JLjava/lang/String;)Lorg/apache/cassandra/autonomic/layout/LayoutRegistry$Result;	14
+org/apache/cassandra/autonomic/layout/LayoutRegistry#withoutKey(Lorg/apache/cassandra/schema/TableId;Ljava/nio/ByteBuffer;Ljava/util/UUID;Ljava/util/Set;)Lorg/apache/cassandra/autonomic/layout/LayoutRegistry$Result;	14
+org/apache/cassandra/autonomic/layout/LayoutSchemaCoupling#apply(Lorg/apache/cassandra/tcm/ClusterMetadata;Lorg/apache/cassandra/schema/Keyspaces;)Lorg/apache/cassandra/schema/Keyspaces;	18
+org/apache/cassandra/autonomic/layout/LayoutVerifier#diff(Ljava/lang/String;Lorg/apache/cassandra/db/rows/Cell;Lorg/apache/cassandra/db/rows/Cell;)Ljava/lang/String;	16.9
+org/apache/cassandra/autonomic/layout/LayoutVerifier#diff(Lorg/apache/cassandra/db/rows/Row;Lorg/apache/cassandra/db/rows/Row;)Ljava/lang/String;	55.7
+org/apache/cassandra/autonomic/layout/LayoutVerifier#newerInTarget(Lorg/apache/cassandra/db/rows/Row;Lorg/apache/cassandra/db/rows/Row;)Z	76.6
+org/apache/cassandra/autonomic/layout/LayoutVerifier#recheckDue(J)Z	14
+org/apache/cassandra/autonomic/layout/LayoutVerifier#scanPage(J)V	19
+org/apache/cassandra/autonomic/layout/LayoutVerifier$TableReader#read(Lorg/apache/cassandra/db/SinglePartitionReadCommand;)Ljava/util/List;	20
+org/apache/cassandra/autonomic/layout/LayoutWrites#execute(Lorg/apache/cassandra/autonomic/layout/LayoutWrites$Plan;ZLorg/apache/cassandra/transport/Dispatcher$RequestTime;Lorg/apache/cassandra/service/PreserveTimestamp;)V	14
+org/apache/cassandra/autonomic/layout/LayoutWrites#plan(Ljava/util/List;Lorg/apache/cassandra/db/ConsistencyLevel;Lorg/apache/cassandra/tcm/ClusterMetadata;Lorg/apache/cassandra/autonomic/layout/LayoutRegistry;)Lorg/apache/cassandra/autonomic/layout/LayoutWrites$Plan;	20
+org/apache/cassandra/autonomic/layout/PartitionProbe#read(Lorg/apache/cassandra/schema/TableMetadata;Lorg/apache/cassandra/db/DecoratedKey;Lorg/apache/cassandra/db/Clustering;ILorg/apache/cassandra/db/filter/ColumnFilter;)Ljava/util/List;	20
+org/apache/cassandra/autonomic/layout/PhysicalTables#mismatch(Lorg/apache/cassandra/schema/TableMetadata;Lorg/apache/cassandra/schema/TableMetadata;)Ljava/lang/String;	15.1
+org/apache/cassandra/autonomic/layout/SplitEvaluation#busiestShare(Lorg/apache/cassandra/autonomic/knowledge/KnowledgeView;Lorg/apache/cassandra/autonomic/model/SignalId;Lorg/apache/cassandra/autonomic/model/SignalId;Lorg/apache/cassandra/autonomic/model/Subject;Ljava/lang/String;Ljava/lang/String;JJ)D	16
+org/apache/cassandra/autonomic/layout/SplitEvaluation#guardC1(Lorg/apache/cassandra/autonomic/layout/SplitEvaluation$Baseline;Lorg/apache/cassandra/autonomic/layout/SplitEvaluation$Window;DLjava/util/Collection;Lorg/apache/cassandra/autonomic/config/AutonomicConfig$LayoutConfig;)Lorg/apache/cassandra/autonomic/layout/SplitEvaluation$Result;	13
+org/apache/cassandra/autonomic/model/ActionOutcome#equals(Ljava/lang/Object;)Z	110
+org/apache/cassandra/autonomic/model/ActionRecord#equals(Ljava/lang/Object;)Z	14.6
+org/apache/cassandra/autonomic/model/Diagnosis#equals(Ljava/lang/Object;)Z	14.9
+org/apache/cassandra/autonomic/model/Observation#equals(Ljava/lang/Object;)Z	56
+org/apache/cassandra/autonomic/model/Subject#parse(Ljava/lang/String;)Lorg/apache/cassandra/autonomic/model/Subject;	23.1
+org/apache/cassandra/autonomic/model/VerifySpec#equals(Ljava/lang/Object;)Z	14.2
+org/apache/cassandra/autonomic/monitor/sensors/HotPartitionSensor#abandon()V	13.1
+org/apache/cassandra/autonomic/monitor/sensors/LayoutSensor#collect(Lorg/apache/cassandra/autonomic/model/ObservationSink;J)V	13.2
+org/apache/cassandra/autonomic/monitor/sensors/LayoutSensor#keepMigrationsWatched(Lorg/apache/cassandra/tcm/ClusterMetadata;)V	30.5
+org/apache/cassandra/autonomic/plan/Plan#equals(Ljava/lang/Object;)Z	72
+org/apache/cassandra/autonomic/plan/policies/PartitionSplitPolicy#plan(Lorg/apache/cassandra/autonomic/model/Diagnosis;Lorg/apache/cassandra/autonomic/knowledge/KnowledgeView;)Ljava/util/Optional;	54
+org/apache/cassandra/autonomic/plan/policies/PartitionSplitPolicy#reclaim(Lorg/apache/cassandra/autonomic/model/Diagnosis;Lorg/apache/cassandra/autonomic/knowledge/KnowledgeView;)Ljava/util/Optional;	13.3
+org/apache/cassandra/autonomic/plan/policies/PartitionUnsplitPolicy#coolingDown(Lorg/apache/cassandra/autonomic/knowledge/KnowledgeView;Lorg/apache/cassandra/autonomic/model/Subject;)Z	22.5
+org/apache/cassandra/autonomic/plan/policies/PartitionUnsplitPolicy#plan(Lorg/apache/cassandra/autonomic/model/Diagnosis;Lorg/apache/cassandra/autonomic/knowledge/KnowledgeView;)Ljava/util/Optional;	18.1
+org/apache/cassandra/autonomic/safety/DefaultSafetyGovernor#firstFailingCheck(Lorg/apache/cassandra/autonomic/model/ActionRecord;Lorg/apache/cassandra/autonomic/knowledge/KnowledgeView;ZLjava/util/Set;)Lorg/apache/cassandra/autonomic/safety/Decision;	44
