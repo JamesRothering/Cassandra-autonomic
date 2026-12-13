@@ -802,3 +802,166 @@ The reference of a key guard is the larger of the key's baseline and the concurr
 **Alternatives considered.** Refusal first (simple, but applications get errors for a problem the server can fix). Coordinator timestamps always (loses per-client ordering across coordinators and breaks applications that reuse a timestamp to make retries idempotent; kept only as the fallback correction). Doing nothing (today's behaviour: silent lost or immortal writes).
 
 **Consequences.** Replacing a client timestamp breaks the "reuse the timestamp on retry" idiom for that client; the warning names it. All safety rules of the layer (tombstone purging, restore, probation) use the time data *arrived* on a node, never the write timestamp, so a skewed client can never make them purge or drop data early.
+
+## ADR-048: Anti-entropy by continuous verification; each range's last verification, not `gc_grace_seconds`, makes purging safe
+
+- **Date:** 2026-12-06
+- **Status:** Accepted as direction (owner, 2026-12-06: "I think this is the direction"; "always measure how well it works. We could be wrong"). Gated: nothing replaces repair until the gates below pass.
+- **Deliverable:** spike first (not yet scheduled); refines proposals P3, P4 and P6 of `docs/plan/proposal-divergence-and-hints.md` and ruling R-12
+
+**Context.** Today a tombstone may be purged after `gc_grace_seconds` (10 days by default), on the hope that repair ran in between: a timer, not a proof. Hints die at the same age (`Hint.java:133`). `only_purge_repaired_tombstones` purges only data that incremental repair marked repaired, but a series of public reports (JeremiahDJordan/cassandra issues #448, #449, #523, #525, #548, about two weeks old, not found in Apache JIRA) say several read paths still purge unrepaired tombstones on 4.0 to trunk; our read path has the mechanism they describe (`ReadCommand.java:992`). DataStax's NodeSync (DSE 6.0 to 6.8, proprietary, not in HCD) showed that continuous segment-by-segment verification works in production.
+
+**Decision.**
+1. **A verifier is the main anti-entropy mechanism.** It walks token ranges in the order: ranges the divergence ledger marks suspect, then the rest (cold data before hot), until every range is covered; it compares the digests of every copy and repairs a mismatch through read repair, a partition at a time; it can stop and resume anywhere and is paced by the I/O budget.
+2. **Every copy means every copy:** all replicas in all datacenters. A range is marked verified only when every copy took part.
+3. **A completed pass resets the range's clock:** "verified at T", with T the time the pass over that range *started*.
+4. **Purge rule:** a tombstone may be purged once its range was verified after the tombstone arrived (with a margin for the write timeout and clock skew). The same rule bounds hints and the batchlog: they may be replayed until their range is verified past them.
+5. **`gc_grace_seconds` stops being the safety mechanism** (eventually goes away as such; restores are handled by ADR-050, not by a long retention).
+6. **Watching:** `repair_overdue` becomes "verification overdue" per range, with a tombstone-debt signal (unrepaired tombstones per table and their age).
+7. **Repair stays** for rebuilding and replacing nodes (streaming) and as an occasional deep cross-check while the verifier earns trust.
+
+**Gates, in order.** (a) A spike: a minimal verifier for one table, measured against full, preview and incremental repair on data with a known amount of divergence (disk, network, time to full coverage, client latency, tombstone debt), with a node down 1, 3, 12 and 48 hours, a restore, and a lagging remote datacenter. (b) In-JVM tests reproducing every reported read-path purge case in our tree, and fixes for those that reproduce. (c) A Lean proof of the purge rule on every path (compaction, every read path, hints, batchlog). (d) Only then: purge by verified time, hints decoupled from `gc_grace_seconds`.
+
+**Alternatives considered.** Keep `gc_grace_seconds` and raise it to keep hints longer (rejected: it changes every table and every read to help one down node, and lowering it again is where deleted data returns). Rely on incremental repair with `only_purge_repaired_tombstones` (rejected as the end state: the reported read-path holes, and the verifier does not set the repaired mark). A verifier that only follows the ledger's suspects (rejected: everything must be covered; suspects only go first).
+
+**Consequences.** Busy ranges purge tombstones quickly; nothing waits a blanket ten days. A range with a copy down cannot be verified, so its tombstones wait, visibly in the ledger. The adaptive-schema deadlines tied to `gc_grace_seconds` (ADR-031, ADR-036, `KeyState`) must be re-derived from the new rule before it is adopted. Whether the verifier is cheaper than repair is unmeasured until the spike.
+
+## ADR-049: Safety rules use the time data arrived on a node, never its write timestamp
+
+- **Date:** 2026-12-06
+- **Status:** Accepted (owner, 2026-12-06)
+- **Deliverable:** applies to ADR-048, ADR-050, ADR-051 and every later purge, restore or admission rule
+
+**Context.** A cell's write timestamp is chosen by the client's driver by default, by the coordinator otherwise, or explicitly with `USING TIMESTAMP`. A client with a skewed clock can write at 10:05 with a timestamp of 09:05. A rule that reads "existed before the 10:00 verification" off that timestamp would drop a good row on restore, or purge a tombstone early.
+
+**Decision.** Every safety rule of the layer (tombstone purging, hint and batchlog replay bounds, restore reconciliation, probation) reasons about when data arrived on the node: the flush time of the sstable that holds it (and the commit log position for data not yet flushed), which no client can set. Write timestamps are used only for what Cassandra uses them for: choosing the winner between versions.
+
+**Consequences.** Backups must record arrival times (ADR-050). Client clock skew is handled separately (ADR-047) and can no longer make a safety rule drop or purge data.
+
+## ADR-050: Backups are tracked, restores are governed, and restored data is quarantined until checked
+
+- **Date:** 2026-12-06
+- **Status:** Accepted (owner, 2026-12-06)
+- **Deliverable:** not yet scheduled; depends on ADR-048's ledger and verified times
+
+**Context.** With fast purging (ADR-048), a restored snapshot could hold rows deleted after the snapshot whose tombstones are already gone everywhere else.
+
+**Decision.**
+1. **At backup** the layer records, per sstable, when its data arrived (ADR-049), and per range its last verified time.
+2. **A restore is a governed operation** in the ledger. A restored node comes back on probation (ADR-051) and its restored data is **quarantined**: never served unchecked.
+3. **Quarantine is lifted through reads, with no outage.** A read that touches quarantined data first checks it against the live copies and the ledger, then answers (a slower first read). A restored row that arrived before a later complete verification of its range, and that a live copy no longer has, was deleted and is dropped; for a range not verified since the backup, the later tombstones still exist and ordinary reconciliation applies. In the background the verifier releases the rest, hottest data first, guided by read patterns. New writes to the node are never quarantined.
+4. **Disaster recovery starts from a synchronous base snapshot:** one coordinated cluster-wide snapshot taken with purging paused from the first node's snapshot to the last (a purge fence recorded in the ledger). Newer backups (for example incremental ones) are applied on top, in order, only after the base.
+
+**Consequences.** No long tombstone retention is needed for restores. A whole-cluster restore from uncoordinated snapshots is refused by the layer (or done only as a governed, quarantined restore with an operator override, ADR-051).
+
+## ADR-051: A node joins only after probation; overrides are always allowed, warned and recorded
+
+- **Date:** 2026-12-06
+- **Status:** Accepted (owner, 2026-12-06)
+- **Deliverable:** not yet scheduled
+
+**Context.** A node coming back with old data, or misconfigured, can resurrect deleted data or degrade the cluster. A removed node brought back with its old disks breaks even the `gc_grace_seconds` design.
+
+**Decision.**
+1. **A removed node's host id is retired** in the ledger. A node starting with sstables of a retired host id or of another cluster is refused, or its data comes in only as a governed, quarantined restore (ADR-050).
+2. **Probation before joining** checks configuration from the kernel up (swap, `vm.max_map_count`, transparent huge pages, limits, clock source and sync; disk scheduler, readahead, mount options, free space; JVM flags and heap; `cassandra.yaml` against the cluster; version and schema) and the data on disk (owner host id, arrival times against the ledger, checksums). The node then takes writes without serving reads, a verification of its ranges runs, and only then does it serve reads.
+3. **Fast path** for a short absence the ledger recorded (a restart, an upgrade): configuration and data identity checks, hint replay, and verification of only the ranges written while it was away; a full verification follows later.
+4. **Operator override is always allowed,** with warnings to the operator, the layer's tracking and the system log, and recorded in the ledger. Data admitted under an override of a data-identity failure is quarantined (ADR-050).
+
+**Consequences.** Rolling restarts stay quick (fast path). A failed data-safety check needs a deliberate, recorded override.
+
+## ADR-052: Rolling operations are first-class: entered on any node, ordered by the layer, checked node by node
+
+- **Date:** 2026-12-06
+- **Status:** Accepted (owner, 2026-12-06)
+- **Deliverable:** not yet scheduled
+
+**Decision.**
+1. **An operator submits a change once, on any node:** a script (configuration, upgrade, kernel setting) that the layer templates per node, records and diffs before it runs. The operation lives in the ledger, not on the node it was entered on; that node computes the order and starts with the right first node; if it restarts itself, another node continues from the ledger.
+2. **The order is computed from what must stay true:** never take down a cluster metadata service (CMS) member while another is down; every token range keeps a quorum of its copies up; at least one seed is always up (new nodes need seeds to join); then alternate racks. Topologies where no order helps (for example replication factor 2 at QUORUM) are warned about before starting.
+3. **Per node:** apply, restart under governance, run the probation fast path (ADR-051), deliver the hints it missed, and remediate exactly the writes to its ranges recorded while it was down (a full verification follows later); move on only when the node's checks pass. The first node is a canary: if it fails, the operation stops and that node is rolled back.
+4. **An unhealthy node anywhere stops or refuses the operation,** with a message naming the node(s).
+5. **A whole rack at once** when racks equal the replication factor (each range loses one copy), and only when the remaining racks are proven to carry the load: from the demand history (peak per time slot), from a past rack-down event where the SLO held, or by a ramp (1, 2, 4 nodes of the rack, watching latency, falling back to one at a time if it slips). Scheduled in a predicted quiet period.
+
+**Consequences.** Operators no longer pick the node to work from or the order; the layer also records every change made to every node.
+
+## ADR-053: Seeds and CMS members share three protected nodes, one per rack; `system_auth` keeps three copies per datacenter
+
+- **Date:** 2026-12-06
+- **Status:** Accepted (owner, 2026-12-06)
+- **Deliverable:** detectors not yet scheduled
+
+**Context.** Cassandra 6.0 (CEP-21, transactional cluster metadata; in our trunk tree) keeps membership, token ownership and schema in a log run by a few CMS members. With a majority of them down, no node can join, leave or move and the schema cannot change (reads and writes continue). Seeds are needed for new nodes to join. `system_auth` is an ordinary distributed table: its rows live on the replicas its tokens map to, so it cannot be pinned to chosen nodes.
+
+**Decision.**
+1. Three required seeds, which are also the CMS members, one per rack (in each datacenter).
+2. `system_auth` at replication factor 3 in every datacenter at all production times, with rack diversity.
+3. Detectors for CMS health (majority up, log progressing), seed health, and placement (seeds and CMS one per rack; `system_auth` replication). Rolling operations protect them (ADR-052).
+
+**Consequences.** The three nodes are a correlated risk: losing two at once stops both metadata changes and joins. One per rack keeps a single rack failure survivable.
+
+## ADR-054: The layer's own peer reply record: probes, freshness, relearning, writes and failures
+
+- **Date:** 2026-12-06
+- **Status:** Accepted (owner, 2026-12-06); builds on decision 11 and G-3 (`docs/plan/peer-reply-record.md`)
+- **Deliverable:** S2 (`deliverable/S2-peer-decisions`, not yet merged)
+
+**Decision.**
+1. **Opinions expire:** a node gossips "slow" or "healthy" about a peer only while it has a reply or a timeout from that peer at most 30 s old.
+2. **Opinions are aged by the receiver's clock,** from when the new gossip version arrived, never by the publisher's clock.
+3. **A light read probe** goes to every live peer this node did not read in a 10 s interval: one tiny read through the peer's real read path (not a ping, which would miss a slow disk). Probes are asynchronous: the sensor thread never waits for one.
+4. **Probes are observe-only:** they do not feed the dynamic snitch, so the layer never changes routing by observing. The snitch fix (P1, ADR-055) will feed it later, behind a switch. *Owner's condition: that snitch fix must happen.*
+5. **A peer's history relearns** after 24 h of continuous "slow" (`relearn_after`), as the learned SLO does.
+6. **Write replies are a separate source:** a peer is slow if its reads or its writes are slow by the same rule. Counter writes have their own source and are recorded but not judged until a counter workload calibrates them.
+7. **Failure replies count with timeouts** as failed attempts, under the rule that a peer fails much more often than the other peers.
+8. `peer_ratio` stays 3.0; the healthy margins are re-measured on the final build.
+
+## ADR-055: The dynamic snitch is fixed, behind a switch; new nodes warm up before taking traffic; a ledger records where copies may disagree
+
+- **Date:** 2026-12-06
+- **Status:** Accepted (owner, 2026-12-06): proposals P1, P2, P3 of `docs/plan/proposal-divergence-and-hints.md`
+- **Deliverable:** not yet scheduled (measurements first)
+
+**Decision.**
+1. **P1, a better snitch:** fresh samples for avoided peers (from the probe, ADR-054), a node's own reads timed from the start of the local read, microseconds instead of whole milliseconds, and scores that carry their sample count and age. A setting keeps the stock snitch; it becomes the default only after a gauntlet comparison.
+2. **P2, warm-up:** before a node takes client traffic, a few probe rounds warm its read path (cold first reads measured at a 110 ms median against 3 to 12 ms later).
+3. **P3, the divergence ledger:** every event that can make copies disagree (node down, writes not hinted, hints failed or expired, dropped mutations), with node, token ranges, time span, certain or possible, and what closed it; plus the last verified time per range (ADR-048). Built first among P3 to P6, after the measurements.
+
+## ADR-056: The learned latency SLO decides actions only where the operator set none
+
+- **Date:** 2026-12-06
+- **Status:** Accepted (owner, 2026-12-06); amends the G-4 design (`docs/plan/learned-latency-slo.md`)
+- **Deliverable:** S2 (`deliverable/S2-slo-decisions`, not yet merged)
+
+**Decision.**
+1. **The operator's SLO decides breaches that drive actions;** when the operator set one, a breach of the learned SLO raises only an INFO diagnosis. Without an operator value the learned SLO decides.
+2. Defaults kept: 3 times the median own p99 over an hour, at least 5 ms, 30 minutes of learning on a new node. *TODO: re-check the multiplier and floor on EC2.*
+3. **An unset class is learned;** the node logs at startup which classes are learned and which are set.
+4. **`0ms` means off** for that class; unset means learned.
+5. **An invalid setting falls back to its default with a warning,** as other detector settings do; it never stops the detectors from being built.
+6. **A new failure mode, "the layer acts on a healthy node"**, with its detection (the gauntlet's "no harm" verdict) and mitigations.
+
+## ADR-057: Quality gates: a shrinking baseline, a complexity cap for Rust, and the full suite at every gate
+
+- **Date:** 2026-12-06
+- **Status:** Accepted (owner, 2026-12-06); amends `docs/plan/quality-gates.md`
+- **Deliverable:** S2 (`deliverable/S2-gate-followups`, not yet merged)
+
+**Decision.**
+1. **Java CRAP over 12 and exact duplicates are gated against a baseline that only shrinks:** new or worse offenders fail; improved or resolved ones must be tightened or removed in the baseline.
+2. **Rust: CRAP 6, which works as a complexity cap of 6,** with an exemption list each entry of which the owner approves.
+3. **JNI glue is covered by the Java tests that call it,** not exempted.
+4. **The coverage run (about 50 minutes) runs at every deliverable gate and nightly.** The Java gate counts unit-test coverage; baseline entries reached only by distributed tests are marked as such.
+5. **Every deliverable gate runs the full autonomic distributed suite;** a failure is fixed or shown pre-existing and recorded. (Two tests had failed unnoticed since D6.)
+
+## ADR-058: Mutation testing: nothing that makes PIT faster may weaken what it catches
+
+- **Date:** 2026-12-06
+- **Status:** Accepted (owner, 2026-11-28 principle; answers accepted 2026-12-06)
+- **Deliverable:** tooling (`.build/build-pit.xml`)
+
+**Decision.**
+1. PIT is a test tool downloaded at build time and checked against published checksums; never shipped.
+2. Timeouts are not shortened (2 times the normal test time plus 4 s): a timed-out mutant counts as caught, so shorter timeouts inflate the score.
+3. More and more varied mutators: a pilot of the full set on three classes; every mutator that finds real gaps is adopted; each one left out is listed with its numbers.
+4. Parallel runs only with a separate directory and port range per run, at most three at once, never during cluster tests; the current isolation is checked first, and the classes already done are rerun if it was not isolated.
